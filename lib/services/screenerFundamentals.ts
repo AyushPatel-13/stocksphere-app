@@ -59,8 +59,8 @@ async function mapLimit<T, R>(items: readonly T[], limit: number, fn: (item: T) 
 }
 
 export async function buildScreenerFundamentals(deps: ScreenerFundamentalsDeps = DEFAULT_DEPS): Promise<ScreenerFundamentals | null> {
-  const india = [...NIFTY_50_SYMBOLS].map((symbol) => ({ symbol: symbol.toUpperCase(), yahoo: `${symbol.toUpperCase().replace(/\.(NS|BSE)$/, "")}.NS` }));
-  const us = US_LARGE_CAPS.map((symbol) => ({ symbol, yahoo: symbol }));
+  const india = [...NIFTY_50_SYMBOLS].map((symbol) => ({ symbol: symbol.toUpperCase(), yahoo: `${symbol.toUpperCase().replace(/\.(NS|BSE)$/, "")}.NS`, currency: "INR" }));
+  const us = US_LARGE_CAPS.map((symbol) => ({ symbol, yahoo: symbol, currency: "USD" }));
   const all = [...india, ...us];
 
   const [list, fundamentals] = await Promise.all([
@@ -77,7 +77,9 @@ export async function buildScreenerFundamentals(deps: ScreenerFundamentalsDeps =
     bySymbol[entry.symbol] = {
       sector: sectorOf.get(entry.symbol.replace(/\.(NS|BSE)$/, "")) ?? null,
       sharesOutstanding: f?.sharesOutstanding?.value ?? null,
-      netIncomeFy: f?.netIncomeFy?.value ?? null,
+      // Only in the currency the share trades in: Infosys reports in US dollars, and a
+      // rupee market value over a dollar profit read as a P/E of about 1,400.
+      netIncomeFy: f?.netIncomeFy && f.netIncomeFy.currency === entry.currency ? f.netIncomeFy.value : null,
     };
   });
 

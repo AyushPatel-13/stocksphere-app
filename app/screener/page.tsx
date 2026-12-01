@@ -443,7 +443,7 @@ export default function ScreenerPage() {
                 )}
               </div>
               <p className="mt-3 text-[11px] text-[#666]">
-                Prices from Yahoo Finance; may be delayed. Market cap is price × shares outstanding and P/E is market cap ÷ the last fiscal year&apos;s net income (Yahoo Finance); a company with a loss has no P/E.
+                Prices from Yahoo Finance; may be delayed. Market cap is price × shares outstanding and P/E is market cap ÷ the last fiscal year&apos;s net income (Yahoo Finance); a company with a loss, or one that reports in another currency than its shares trade in, has no P/E.
                 {fundamentals.status === "ready" && fundamentals.data.sectorSource ? ` Sector: ${fundamentals.data.sectorSource}; US stocks have none here.` : ""}
                 {usesFundamentals ? " A stock whose figure couldn't be sourced doesn't match a filter on it." : ""} Screens describe today&apos;s data — they aren&apos;t recommendations.
               </p>

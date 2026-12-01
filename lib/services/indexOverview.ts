@@ -1,6 +1,6 @@
 import { ALL_INDICES, type MarketIndex } from "../data/instruments/indices";
 import { roundChange, roundPercent, roundPrice } from "../utils/roundPrice";
-import { getHistory, resolveAsset, type History } from "./history";
+import { currentPrice, getHistory, resolveAsset, type History } from "./history";
 
 /**
  * Every tracked index with a small intraday sparkline and its 52-week range,
@@ -32,7 +32,7 @@ export function downsample(values: number[], max: number = SPARK_POINTS): number
 
 export function toOverviewRow(index: MarketIndex, history: History | null): IndexOverviewRow {
   const closes = history?.candles.map((candle) => candle.c) ?? [];
-  const price = closes.at(-1) ?? null;
+  const price = currentPrice(history);
   const previous = history?.previousClose ?? null;
   const change = price !== null && previous !== null ? price - previous : null;
   const round = (value: number | null) => (value === null ? null : roundPrice(value));

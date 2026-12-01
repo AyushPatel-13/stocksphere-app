@@ -382,6 +382,7 @@ export default async function StockPage({
     price: typeof quote?.price === "number" ? quote.price : null,
     provider: financials,
     providerName: quote?.currency === "INR" ? "Upstox" : "Finnhub",
+    currency: quote?.currency ?? null,
     yahoo: yahooFundamentals,
     dividends,
   });

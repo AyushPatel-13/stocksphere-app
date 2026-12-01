@@ -37,8 +37,15 @@ export function buildKeyStats(input: {
   providerName: string;
   yahoo: YahooFundamentals | null;
   dividends: YahooDividends | null;
+  /** The currency the price is in. Yahoo's EPS is used only when it's reported in the same one. */
+  currency?: string | null;
 }): KeyStats {
-  const { price, provider, providerName, yahoo, dividends } = input;
+  const { price, provider, providerName, dividends, currency } = input;
+  // Some companies report in another currency than they trade in (Infosys: US
+  // dollars against a rupee price). That EPS can't be shown in the stock's
+  // currency or divided into its price, so it is left out.
+  const mismatch = Boolean(currency && input.yahoo?.currency && input.yahoo.currency !== currency);
+  const yahoo = input.yahoo && mismatch ? { ...input.yahoo, epsTtm: null } : input.yahoo;
   const priced = positive(price);
 
   const marketCap: Sourced =

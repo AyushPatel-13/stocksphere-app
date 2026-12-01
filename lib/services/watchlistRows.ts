@@ -1,5 +1,5 @@
 import { downsample } from "./indexOverview";
-import { getHistory, resolveAsset, sessionVolume, type History } from "./history";
+import { currentPrice, getHistory, resolveAsset, sessionVolume, type History } from "./history";
 import { isValidSymbol } from "../validation/symbol";
 
 /**
@@ -54,7 +54,7 @@ export function toWatchlistRow(symbol: string, history: History | null): Watchli
 
   const candles = history.candles;
   const last = candles[candles.length - 1];
-  const price = last.c > 0 ? last.c : null;
+  const price = currentPrice(history);
   const previous = history.previousClose !== null && history.previousClose > 0 ? history.previousClose : null;
   const change = price !== null && previous !== null ? price - previous : null;
   const reported = typeof history.volume === "number" && history.volume > 0 ? history.volume : null;
@@ -70,9 +70,9 @@ export function toWatchlistRow(symbol: string, history: History | null): Watchli
     volume,
     fiftyTwoWeekHigh: history.fiftyTwoWeekHigh,
     fiftyTwoWeekLow: history.fiftyTwoWeekLow,
-    spark: downsample(candles.map((c) => c.c)),
+    spark: downsample([...candles.slice(0, -1).map((c) => c.c), price ?? last.c]),
     asOf: history.marketTime ?? new Date(last.t).toISOString(),
-    source: history.source,
+    source: history.live ? "Upstox" : history.source,
   };
 }
 

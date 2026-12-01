@@ -2,7 +2,7 @@ import { NSE_INDEX_UNIVERSES, getNseConstituents, type Constituent, type Constit
 import { getYahooFundamentals, type YahooFundamentals } from "../apis/yahooFundamentals";
 import { getYahooStatements, netMargin, type Statements } from "../apis/yahooStatements";
 import { bareIndianSymbol } from "../data/instruments/india";
-import { getHistory, resolveAsset, type History } from "./history";
+import { currentPrice, getHistory, resolveAsset, type History } from "./history";
 
 /**
  * Peers for an Indian stock: other companies in the same NSE sector, from
@@ -108,8 +108,7 @@ export async function findSectorPeers(
 
 async function priceRow(c: Constituent, isSelf: boolean, deps: PeerDeps): Promise<PeerRow> {
   const [history, fundamentals] = await Promise.all([deps.history(c.symbol).catch(() => null), deps.fundamentals(c.symbol).catch(() => null)]);
-  const last = history?.candles.at(-1)?.c;
-  const price = typeof last === "number" && last > 0 ? last : null;
+  const price = currentPrice(history);
   const previous = history?.previousClose && history.previousClose > 0 ? history.previousClose : null;
   const shares = fundamentals?.sharesOutstanding?.value;
   return {

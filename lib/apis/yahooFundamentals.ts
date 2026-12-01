@@ -25,7 +25,7 @@ export type YahooFundamentals = {
    * EPS isn't always restated for one (on 14 Nov 2026 it gave HDFC Bank ₹87
    * a share, twice what its reported profit and share count imply).
    */
-  netIncomeFy?: Dated | null;
+  netIncomeFy?: (Dated & { currency?: string | null }) | null;
   currency: string | null;
 };
 
@@ -66,7 +66,7 @@ export function parseFundamentalsTimeseries(body: unknown): YahooFundamentals {
   return {
     epsTtm: eps ? { value: eps.value, asOf: eps.asOf } : null,
     sharesOutstanding: shares ? { value: shares.value, asOf: shares.asOf } : null,
-    netIncomeFy: netIncome ? { value: netIncome.value, asOf: netIncome.asOf } : null,
+    netIncomeFy: netIncome ? { value: netIncome.value, asOf: netIncome.asOf, currency: netIncome.currency } : null,
     currency: eps?.currency ?? netIncome?.currency ?? null,
   };
 }
