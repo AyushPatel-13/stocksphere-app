@@ -1,5 +1,6 @@
 import { searchUpstoxEquity } from "../apis/upstox";
 import { getUpstoxHistoricalCandles } from "../apis/upstoxHistorical";
+import { getUpstoxLiveQuote, type LiveQuote } from "../apis/upstoxLive";
 import { getYahooSeries, type Candle, type ChartSeries } from "../apis/yahooChart";
 import {
   BONDS,
@@ -132,11 +133,23 @@ export type History = {
   fiftyTwoWeekLow: number | null;
   /** The latest session's total volume as the provider reports it; absent when it doesn't. */
   volume?: number | null;
+  /**
+   * The latest traded price from Upstox (Indian listings, 1D only): the one
+   * the quote shows. Where present it is the current price, in place of the
+   * last chart bar, which comes from another source and can differ.
+   */
+  live?: LiveQuote | null;
   marketTime: string | null;
   sessionStart: number | null;
   sessionEnd: number | null;
   source: "Yahoo" | "Upstox";
 };
+
+/** The current price of a history: the live quote when there is one, else the last bar's close. */
+export function currentPrice(history: History | null): number | null {
+  const price = history?.live?.price ?? history?.candles.at(-1)?.c;
+  return typeof price === "number" && price > 0 ? price : null;
+}
 
 /**
  * A session's volume from its 1-minute bars, for when the provider gives no
@@ -163,6 +176,8 @@ export interface HistoryDeps {
   getUpstoxDaily: (symbol: string, days: number) => Promise<Candle[] | null>;
   /** The same, by Upstox instrument key (Indian indices). Optional: without it, indices use Yahoo's daily series. */
   getUpstoxDailyByKey?: (instrumentKey: string, days: number) => Promise<Candle[] | null>;
+  /** The latest trade for an Indian listing. Optional: without it the last chart bar is the current price. */
+  getUpstoxLive?: (asset: ResolvedAsset) => Promise<LiveQuote | null>;
   now: () => number;
 }
 
@@ -199,7 +214,12 @@ async function getUpstoxDailyByKey(instrumentKey: string, days: number): Promise
   }
 }
 
-const DEFAULT_DEPS: HistoryDeps = { getYahooSeries, getUpstoxDaily, getUpstoxDailyByKey, now: Date.now };
+async function getUpstoxLive(asset: ResolvedAsset): Promise<LiveQuote | null> {
+  const key = asset.upstoxKey ?? (asset.upstoxSymbol ? (await searchUpstoxEquity(asset.upstoxSymbol))?.instrument_key : null);
+  return key ? getUpstoxLiveQuote(key) : null;
+}
+
+const DEFAULT_DEPS: HistoryDeps = { getYahooSeries, getUpstoxDaily, getUpstoxDailyByKey, getUpstoxLive, now: Date.now };
 
 const MAX_CACHE = 400;
 
@@ -329,6 +349,15 @@ export function createHistoryLoader(deps: HistoryDeps = DEFAULT_DEPS) {
         ? (await dailyPreviousClose(asset, candles[0].t)) ?? series.previousClose
         : series.previousClose;
 
+    // The quote's price for an Indian listing, only when it traded on the same
+    // day as the bars: a newer session's price against an older day's previous
+    // close would give a wrong change. A BSE chart keeps its own BSE prices.
+    let live: LiveQuote | null = null;
+    if (range === "1d" && deps.getUpstoxLive && (asset.upstoxKey || asset.upstoxSymbol) && !asset.yahoo.endsWith(".BO")) {
+      const quote = await deps.getUpstoxLive(asset).catch(() => null);
+      if (quote && istDay(Date.parse(quote.time)) === istDay(candles[candles.length - 1].t)) live = quote;
+    }
+
     const history: History = {
       type: asset.type,
       symbol: asset.symbol,
@@ -343,7 +372,8 @@ export function createHistoryLoader(deps: HistoryDeps = DEFAULT_DEPS) {
       fiftyTwoWeekHigh: series.fiftyTwoWeekHigh,
       fiftyTwoWeekLow: series.fiftyTwoWeekLow,
       volume: range === "1d" ? series.regularMarketVolume ?? barVolume : null,
-      marketTime: series.marketTime,
+      live,
+      marketTime: live?.time ?? series.marketTime,
       sessionStart: series.sessionStart,
       sessionEnd: series.sessionEnd,
       source,

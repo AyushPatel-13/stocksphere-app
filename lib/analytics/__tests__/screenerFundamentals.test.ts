@@ -113,7 +113,9 @@ test("the universe's fundamentals: sectors from NSE, shares and EPS from Yahoo, 
     }),
     fundamentals: async (yahoo) => {
       asked.push(yahoo);
-      if (yahoo === "RELIANCE.NS") return { sharesOutstanding: { value: 13.53e9, asOf: "2026-03-31" }, epsTtm: { value: 60.68, asOf: "2026-09-30" }, netIncomeFy: { value: 807.75e9, asOf: "2026-03-31" }, currency: "INR" };
+      if (yahoo === "RELIANCE.NS") return { sharesOutstanding: { value: 13.53e9, asOf: "2026-03-31" }, epsTtm: { value: 60.68, asOf: "2026-09-30" }, netIncomeFy: { value: 807.75e9, asOf: "2026-03-31", currency: "INR" }, currency: "INR" };
+      // Infosys reports in US dollars though it trades in rupees.
+      if (yahoo === "INFY.NS") return { sharesOutstanding: { value: 4.05e9, asOf: "2026-09-30" }, epsTtm: null, netIncomeFy: { value: 3.3e9, asOf: "2026-03-31", currency: "USD" }, currency: "USD" };
       if (yahoo === "AAPL") return { sharesOutstanding: { value: 14.7e9, asOf: "2026-09-30" }, epsTtm: null, netIncomeFy: null, currency: "USD" };
       if (yahoo === "TCS.NS") throw new Error("yahoo 429");
       return null;
@@ -127,6 +129,7 @@ test("the universe's fundamentals: sectors from NSE, shares and EPS from Yahoo, 
   assert.deepEqual(built.bySymbol.RELIANCE, { sector: "Oil Gas & Consumable Fuels", sharesOutstanding: 13.53e9, netIncomeFy: 807.75e9 });
   assert.deepEqual(built.bySymbol.HDFCBANK, { sector: "Financial Services", sharesOutstanding: null, netIncomeFy: null });
   assert.deepEqual(built.bySymbol.AAPL, { sector: null, sharesOutstanding: 14.7e9, netIncomeFy: null });
+  assert.deepEqual([built.bySymbol.INFY.sharesOutstanding, built.bySymbol.INFY.netIncomeFy], [4.05e9, null]);
   assert.deepEqual(built.bySymbol.TCS, { sector: null, sharesOutstanding: null, netIncomeFy: null });
   assert.deepEqual(built.sectors, ["Financial Services", "Oil Gas & Consumable Fuels"]);
   assert.match(built.sectorSource ?? "", /NSE sector classification/);

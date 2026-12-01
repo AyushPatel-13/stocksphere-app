@@ -59,6 +59,8 @@ type HistoryResponse = {
   candles: Candle[];
   previousClose: number | null;
   marketTime: string | null;
+  /** The quote's latest price (Indian listings, 1D): the headline figure when nothing is hovered. */
+  live?: { price: number; time: string } | null;
   sessionStart: number | null;
   sessionEnd: number | null;
   source: string;
@@ -294,11 +296,13 @@ export default function PriceChart({
   }, [rows, mode, overlays, range, previousClose]);
 
   const last = rows[rows.length - 1];
-  const focus = hover !== null && rows[hover] ? rows[hover] : last;
+  // Not hovering a point on the 1D view: the headline is the same latest price the rest of the page shows.
+  const latest = range === "1d" && data?.live && last ? { ...last, c: data.live.price } : last;
+  const focus = hover !== null && rows[hover] ? rows[hover] : latest;
   const base = range === "1d" ? previousClose ?? rows[0]?.c : rows[0]?.c;
   const change = focus && base ? focus.c - base : null;
   const changePct = change !== null && base ? (change / base) * 100 : null;
-  const up = (last && base ? last.c - base : 0) >= 0;
+  const up = (latest && base ? latest.c - base : 0) >= 0;
   const color = up ? UP : DOWN;
   const focusUp = (change ?? 0) >= 0;
   const chartId = `${type}-${symbol}`.replace(/[^a-z0-9-]/gi, "");
@@ -547,6 +551,7 @@ export default function PriceChart({
         <p className="mt-3 text-[11px] text-[#666]">
           {unit === "currency" && currency ? `Prices in ${currency === "INR" ? "Indian rupees (₹)" : currency === "USD" ? "US dollars ($)" : currency}` : unit === "percent" ? "Yield in percent" : "Index points"}
           {" · "}Source: {data.source}
+          {data.live && data.source !== "Upstox" ? " (latest price: Upstox)" : ""}
           {data.marketTime && ` · as of ${new Date(data.marketTime).toLocaleString("en-IN", { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" })}`}
         </p>
       )}

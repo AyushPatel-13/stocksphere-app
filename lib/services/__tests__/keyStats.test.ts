@@ -124,3 +124,16 @@ test("wikipedia: tries the full name, then without the legal suffix", async () =
   assert.deepEqual(asked, ["Reliance_Industries_Limited", "Reliance_Industries"]);
   assert.match(found!.text, /conglomerate/);
 });
+
+test("earnings reported in another currency than the price are neither shown nor divided into it", () => {
+  // INFY.NS: price in rupees, Yahoo's EPS in US dollars.
+  const yahoo = { epsTtm: { value: 0.82, asOf: "2026-09-30" }, sharesOutstanding: { value: 4.05e9, asOf: "2026-09-30" }, currency: "USD" };
+  const stats = buildKeyStats({ price: 1176.7, provider: null, providerName: "Upstox", yahoo, dividends: null, currency: "INR" });
+  assert.equal(stats.eps, null);
+  assert.equal(stats.pe, null);
+  // Market cap needs only the share count, and a provider's own P/E is still used.
+  assert.ok(stats.marketCap);
+  assert.equal(buildKeyStats({ price: 1176.7, provider: { pe: 17.4 }, providerName: "Upstox", yahoo, dividends: null, currency: "INR" }).pe?.value, 17.4);
+  // Same currency: used as before.
+  assert.equal(buildKeyStats({ price: 82, provider: null, providerName: "Finnhub", yahoo, dividends: null, currency: "USD" }).pe?.value, 100);
+});
