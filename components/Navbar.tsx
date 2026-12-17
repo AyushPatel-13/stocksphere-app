@@ -9,39 +9,14 @@ import { supabase } from "@/lib/supabase";
 import { signOutAndLeave } from "@/lib/auth/session";
 import SearchModal from "@/components/Search/SearchModal";
 import NotificationBell from "@/components/NotificationBell";
-import { navigation } from "@/components/navigation";
+import { NAV_SECTIONS, navigation } from "@/components/navigation";
 import { useCommunityUser } from "@/lib/community/client";
 import { myProfileHref } from "@/lib/profileView";
-
-/**
- * The navbar's own stylesheet.
- *
- * The nav strip carried `overflow-x-auto scrollbar-hide`, but `scrollbar-hide`
- * is not a Tailwind v4 utility and nothing in the app defines it, so it did
- * nothing — Chrome painted a native 15px horizontal scrollbar inside the navbar
- * at every width (measured at 390, 768 and 1440). That bare grey bar was the
- * only part of the navbar that did not look deliberate.
- *
- * Hiding it keeps the strip scrollable — the ten links need 1092px and only fit
- * above roughly 1650px — while dropping the stray chrome. It changes what the
- * strip looks like, not what it does.
- */
-const NAVBAR_STYLES = `
-.navbar-scroll {
-  scrollbar-width: none;
-  -ms-overflow-style: none;
-}
-.navbar-scroll::-webkit-scrollbar {
-  display: none;
-  width: 0;
-  height: 0;
-}
-`;
 
 export default function Navbar() {
   const [user, setUser] = useState<User | null>(null);
   const pathname = usePathname();
-  // The phone menu belongs to the page it was opened on: navigating closes it.
+  // The full menu belongs to the page it was opened on: navigating closes it.
   const [menuPath, setMenuPath] = useState<string | null>(null);
   const menuOpen = menuPath === pathname;
 
@@ -53,6 +28,10 @@ export default function Navbar() {
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
   }, [menuOpen]);
+
+  const isActive = (href: string) => pathname === href || pathname.startsWith(`${href}/`);
+  // "More" is lit when the current page is one the top bar doesn't show.
+  const inMore = navigation.some((item) => !item.primary && isActive(item.href));
 
   useEffect(() => {
     supabase.auth.getUser().then(({ data }) => {
@@ -77,8 +56,6 @@ export default function Navbar() {
 
   return (
     <header className="sticky top-0 z-50 border-b border-[#222] bg-black/95 backdrop-blur">
-      <style>{NAVBAR_STYLES}</style>
-
       <div className="mx-auto flex h-16 max-w-[1600px] items-center gap-4 px-4 sm:gap-6 sm:px-5">
 
         {/* Logo */}
@@ -105,36 +82,34 @@ export default function Navbar() {
           </div>
         </Link>
 
-        {/* Navigation */}
-        <nav aria-label="Main" className="navbar-scroll hidden min-w-0 flex-1 items-center gap-0.5 overflow-x-auto md:flex">
-          {navigation.map((item) => {
-            const active =
-              pathname === item.href ||
-              pathname.startsWith(`${item.href}/`);
-
-            return (
+        {/* Navigation: the main pages, then everything else under "More". */}
+        <nav aria-label="Main" className="hidden min-w-0 items-center gap-0.5 lg:flex">
+          {navigation.filter((item) => item.primary).map((item) => (
             <Link
               key={item.href}
               href={item.href}
-              aria-current={active ? "page" : undefined}
-              className={`flex shrink-0 items-center gap-2 rounded-lg px-2.5 py-2 text-sm font-medium transition-colors hover:bg-[#1a1a1a] hover:text-white focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-green-500/40 ${
-                active ? "bg-[#161616] text-white" : "text-[#c9c9c9]"
+              aria-current={isActive(item.href) ? "page" : undefined}
+              className={`shrink-0 rounded-lg px-2.5 py-2 text-sm font-medium transition-colors hover:bg-[#1a1a1a] hover:text-white focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-green-500/40 ${
+                isActive(item.href) ? "bg-[#161616] text-white" : "text-[#c9c9c9]"
               }`}
             >
-              <span className="text-sm">
-                {item.icon}
-              </span>
-
-              <span>
-                {item.label}
-              </span>
+              {item.label}
             </Link>
-            );
-          })}
+          ))}
+          <button
+            type="button"
+            onClick={() => setMenuPath(menuOpen ? null : pathname)}
+            aria-expanded={menuOpen}
+            aria-controls="site-menu"
+            className={`flex shrink-0 items-center gap-1 rounded-lg px-2.5 py-2 text-sm font-medium transition-colors hover:bg-[#1a1a1a] hover:text-white focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-green-500/40 ${
+              menuOpen || inMore ? "bg-[#161616] text-white" : "text-[#c9c9c9]"
+            }`}
+          >
+            More <span aria-hidden="true" className="text-[10px]">{menuOpen ? "▲" : "▼"}</span>
+          </button>
         </nav>
 
-        {/* Phones: the links live in a menu instead of a clipped strip. */}
-        <div className="flex-1 md:hidden" />
+        <div className="flex-1" />
 
         {/* User */}
         <div className="flex shrink-0 items-center gap-2 sm:gap-3">
@@ -163,14 +138,14 @@ export default function Navbar() {
                   </div>
                 )}
 
-                <span className="hidden max-w-[120px] truncate text-sm font-semibold text-white hover:text-green-400 lg:block">
+                <span className="hidden max-w-[120px] truncate text-sm font-semibold text-white hover:text-green-400 xl:block">
                   {fullName}
                 </span>
               </Link>
 
               <button
                 onClick={logout}
-                className="hidden rounded-lg border border-red-500/30 bg-red-500/10 px-4 py-2 text-sm font-semibold text-red-400 transition-colors hover:bg-red-500 hover:text-white focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-red-500/50 md:inline-block"
+                className="hidden rounded-lg border border-red-500/30 bg-red-500/10 px-4 py-2 text-sm font-semibold text-red-400 transition-colors hover:bg-red-500 hover:text-white focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-red-500/50 lg:inline-block"
               >
                 Logout
               </button>
@@ -188,9 +163,9 @@ export default function Navbar() {
             type="button"
             onClick={() => setMenuPath(menuOpen ? null : pathname)}
             aria-expanded={menuOpen}
-            aria-controls="mobile-menu"
+            aria-controls="site-menu"
             aria-label={menuOpen ? "Close menu" : "Open menu"}
-            className="flex h-10 w-10 items-center justify-center rounded-lg border border-[#2a2a2a] text-white hover:bg-[#1a1a1a] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-green-500/40 md:hidden"
+            className="flex h-10 w-10 items-center justify-center rounded-lg border border-[#2a2a2a] text-white hover:bg-[#1a1a1a] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-green-500/40 lg:hidden"
           >
             <span aria-hidden="true" className="text-lg leading-none">{menuOpen ? "✕" : "☰"}</span>
           </button>
@@ -198,32 +173,36 @@ export default function Navbar() {
       </div>
 
       {menuOpen && (
-        <nav id="mobile-menu" aria-label="Main" className="border-t border-[#222] bg-black px-4 pb-4 pt-3 md:hidden">
-          <ul className="grid grid-cols-2 gap-1.5">
-            {navigation.map((item) => {
-              const active = pathname === item.href || pathname.startsWith(`${item.href}/`);
-              return (
-                <li key={item.href}>
-                  <Link
-                    href={item.href}
-                    aria-current={active ? "page" : undefined}
-                    onClick={() => setMenuPath(null)}
-                    className={`flex items-center gap-2 rounded-lg px-3 py-2.5 text-sm font-medium hover:bg-[#1a1a1a] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-green-500/40 ${
-                      active ? "bg-[#161616] text-white" : "text-[#c9c9c9]"
-                    }`}
-                  >
-                    <span aria-hidden="true">{item.icon}</span>
-                    {item.label}
-                  </Link>
-                </li>
-              );
-            })}
-          </ul>
+        <nav id="site-menu" aria-label="All pages" className="max-h-[calc(100vh-4rem)] overflow-y-auto border-t border-[#222] bg-black px-4 pb-4 pt-3 sm:px-5">
+          <div className="mx-auto grid max-w-[1600px] gap-x-6 gap-y-4 sm:grid-cols-2 lg:grid-cols-4">
+            {NAV_SECTIONS.map((section) => (
+              <div key={section}>
+                <p className="px-3 pb-1 text-[11px] font-semibold uppercase tracking-[0.08em] text-[#777]">{section}</p>
+                <ul className="grid grid-cols-2 gap-1 sm:grid-cols-1">
+                  {navigation.filter((item) => item.section === section).map((item) => (
+                    <li key={item.href}>
+                      <Link
+                        href={item.href}
+                        aria-current={isActive(item.href) ? "page" : undefined}
+                        onClick={() => setMenuPath(null)}
+                        className={`flex items-center gap-2 rounded-lg px-3 py-2 text-sm font-medium hover:bg-[#1a1a1a] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-green-500/40 ${
+                          isActive(item.href) ? "bg-[#161616] text-white" : "text-[#c9c9c9]"
+                        }`}
+                      >
+                        <span aria-hidden="true">{item.icon}</span>
+                        {item.label}
+                      </Link>
+                    </li>
+                  ))}
+                </ul>
+              </div>
+            ))}
+          </div>
           {user && (
             <Link
               href={profileHref}
               onClick={() => setMenuPath(null)}
-              className="mt-3 flex items-center justify-center gap-2 rounded-lg border border-[#222] py-2.5 text-sm font-semibold text-white hover:bg-[#1a1a1a]"
+              className="mt-3 flex items-center justify-center gap-2 rounded-lg border border-[#222] py-2.5 text-sm font-semibold text-white hover:bg-[#1a1a1a] lg:hidden"
             >
               Your profile
             </Link>
@@ -232,7 +211,7 @@ export default function Navbar() {
             <button
               type="button"
               onClick={logout}
-              className="mt-3 w-full rounded-lg border border-red-500/30 bg-red-500/10 py-2.5 text-sm font-semibold text-red-400 hover:bg-red-500 hover:text-white"
+              className="mt-3 w-full rounded-lg border border-red-500/30 bg-red-500/10 py-2.5 text-sm font-semibold text-red-400 hover:bg-red-500 hover:text-white lg:hidden"
             >
               Logout
             </button>
