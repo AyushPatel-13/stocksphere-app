@@ -76,10 +76,10 @@ function QuoteCard({
 }
 
 /**
- * One row in a movers or market-direction list.
+ * One row in a movers list.
  *
- * `tone` is the only difference between the four lists that use this: the
- * advancing ones prefix a "+" and render green, the declining ones keep the
+ * `tone` is the only difference between the two lists that use this: the
+ * gainers prefix a "+" and render green, the losers keep the
  * number's own minus sign and render red. The figure itself is the provider's.
  *
  * The row is a real link to /stock/[symbol] (the APIs answer bare NSE
@@ -532,109 +532,6 @@ useEffect(() => {
 
   </div>
 </section>
-{/* Market Direction */}
-<section className="mt-14">
-  <h2 className="text-[22px] sm:text-[26px] font-bold tracking-tight mb-5">
-    Market Direction
-  </h2>
-
-  <div className="grid md:grid-cols-2 gap-4 sm:gap-6">
-
-    {/* Bullish */}
-    <div className="rounded-2xl border border-[#222] bg-[#111] p-5 sm:p-6">
-      <h3 className="text-[15px] font-semibold uppercase tracking-[0.06em] text-[#4ade80] mb-4">
-        Bullish
-      </h3>
-
-      {(() => {
-        const bullish = marketData?.india
-          ?.filter(
-            (stock) =>
-              (stock.changePercent ?? 0) > 0
-          )
-          .sort(
-            (a, b) =>
-              (b.changePercent ?? 0) -
-              (a.changePercent ?? 0)
-          );
-
-        if (marketData === null) {
-          return <ListSkeleton />;
-        }
-
-        if (!bullish || bullish.length === 0) {
-          return (
-            <EmptyNote>
-              No advancing Indian stocks right now.
-            </EmptyNote>
-          );
-        }
-
-        return (
-          <div className="space-y-3">
-            {bullish.map((stock) => (
-              <MoveRow
-                key={stock.symbol}
-                symbol={stock.symbol}
-                price={stock.price}
-                changePercent={stock.changePercent}
-                tone="up"
-              />
-            ))}
-          </div>
-        );
-      })()}
-    </div>
-
-    {/* Bearish */}
-    <div className="rounded-2xl border border-[#222] bg-[#111] p-5 sm:p-6">
-      <h3 className="text-[15px] font-semibold uppercase tracking-[0.06em] text-[#f87171] mb-4">
-        Bearish
-      </h3>
-
-      {(() => {
-        const bearish = marketData?.india
-          ?.filter(
-            (stock) =>
-              (stock.changePercent ?? 0) < 0
-          )
-          .sort(
-            (a, b) =>
-              (a.changePercent ?? 0) -
-              (b.changePercent ?? 0)
-          );
-
-        if (marketData === null) {
-          return <ListSkeleton />;
-        }
-
-        if (!bearish || bearish.length === 0) {
-          return (
-            <EmptyNote>
-              No declining Indian stocks right now.
-            </EmptyNote>
-          );
-        }
-
-        return (
-          <div className="space-y-3">
-            {bearish.map((stock) => (
-              <MoveRow
-                key={stock.symbol}
-                symbol={stock.symbol}
-                price={stock.price}
-                changePercent={stock.changePercent}
-                tone="down"
-              />
-            ))}
-          </div>
-        );
-      })()}
-    </div>
-
-  </div>
-</section>
-
 {/* Latest News */}
 <section className="mt-14">
   <h2 className="text-[22px] sm:text-[26px] font-bold tracking-tight mb-5">
