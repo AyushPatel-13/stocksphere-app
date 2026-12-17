@@ -161,6 +161,16 @@ function UnavailableNote({ children }: { children: ReactNode }) {
   );
 }
 
+/** What else the site does, for a visitor who only sees prices on this page. */
+const FEATURES = [
+  { href: "/community", icon: "🌍", title: "Community", text: "Read and join discussions about stocks." },
+  { href: "/screener", icon: "📈", title: "Screener", text: "Filter NIFTY 50 and US large caps by move, P/E and market cap." },
+  { href: "/heatmap", icon: "🗺️", title: "Heatmap", text: "See which stocks are up or down at a glance." },
+  { href: "/paper", icon: "🧪", title: "Paper trade", text: "Practise with virtual money." },
+  { href: "/predictions", icon: "🎯", title: "Predictions", text: "Make a call on a stock and build a track record." },
+  { href: "/events", icon: "📅", title: "Events", text: "Follow what's happening at companies and in markets." },
+];
+
 /**
  * The home page. A visitor gets the welcome page below; a signed-in member
  * gets their own dashboard here (watchlist, holdings, briefing, alerts), with
@@ -320,7 +330,7 @@ useEffect(() => {
   <div className="mx-auto w-full max-w-[1080px]">
 
     {/* Logo */}
-    <div className="flex justify-center mb-4">
+    <div className="hidden justify-center mb-4 sm:flex">
       <Image
         src="/stocksphere-logo.png"
         alt="StockSphere Logo"
@@ -385,6 +395,28 @@ useEffect(() => {
 
 {/* Recently Viewed: live prices, Groww-style row. */}
 <RecentlyViewed className="mt-4" />
+
+{/* Explore */}
+<section className="mt-14">
+  <h2 className="text-[22px] sm:text-[26px] font-bold tracking-tight mb-5">
+    Explore StockSphere
+  </h2>
+
+  <ul className="grid grid-cols-2 gap-3 sm:gap-4 lg:grid-cols-3">
+    {FEATURES.map((feature) => (
+      <li key={feature.href}>
+        <Link
+          href={feature.href}
+          className="block h-full rounded-2xl border border-[#222] bg-[#111] p-4 transition-colors hover:border-green-500/50 hover:bg-[#141414] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-green-500/40 sm:p-5"
+        >
+          <span aria-hidden="true" className="text-xl">{feature.icon}</span>
+          <p className="mt-2 font-bold">{feature.title}</p>
+          <p className="mt-1 text-[13px] text-[#888]">{feature.text}</p>
+        </Link>
+      </li>
+    ))}
+  </ul>
+</section>
 
 {/* US Markets */}
 <section className="mt-14">
