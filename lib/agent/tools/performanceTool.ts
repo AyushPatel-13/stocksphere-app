@@ -31,7 +31,7 @@ function cutoffFor(endT: number, period: Period): number {
 }
 
 /**
- * How many days after the cutoff the first available bar may fall and still
+ * How many days around the cutoff the first available bar may fall and still
  * stand as the start (a provider's "1 year" often begins a day or two late;
  * weekly bars can be up to a week off). The dates used are always reported.
  */
@@ -58,6 +58,11 @@ export type PerformanceRow =
       returnPct: number;
       /** Compound yearly return, for periods of a year or more. */
       annualisedPct: number | null;
+      /** Worst signed decline from a preceding closing peak. */
+      maxDrawdownPct: number;
+      peakDate: string | null;
+      troughDate: string | null;
+      observations: number;
       periodHigh: number;
       periodLow: number;
       bars: "daily" | "weekly";
@@ -72,19 +77,43 @@ const isoDay = (t: number) => new Date(t).toISOString().slice(0, 10);
 
 /** Period return from bars: last close vs the last close on or before (end − period). */
 export function periodReturn(candles: Candle[], period: Period): Omit<Extract<PerformanceRow, { status: "ok" }>, "query" | "status" | "symbol" | "name" | "currency" | "bars"> | null {
-  const bars = candles.filter((c) => c.c > 0).sort((a, b) => a.t - b.t);
+  const bars = candles.filter((c) => Number.isFinite(c.c) && c.c > 0 && Number.isFinite(new Date(c.t).getTime())).sort((a, b) => a.t - b.t);
   if (bars.length < 2) return null;
   const end = bars[bars.length - 1];
   const cutoff = cutoffFor(end.t, period);
   let startIndex = bars.findLastIndex((b) => b.t <= cutoff);
-  if (startIndex < 0 && bars[0].t - cutoff <= START_TOLERANCE_DAYS[period] * 86_400_000) startIndex = 0;
-  // History doesn't reach back far enough: say so rather than shorten the period.
-  if (startIndex < 0 || startIndex === bars.length - 1) return null;
+  const tolerance = START_TOLERANCE_DAYS[period] * 86_400_000;
+  // A stale quote before a gap must not turn a month into a multi-month return.
+  // YTD specifically requires a previous-year close, even for a recent IPO.
+  if (startIndex < 0 || cutoff - bars[startIndex].t > tolerance) {
+    if (period === "ytd") return null;
+    startIndex++;
+    if (bars[startIndex].t - cutoff > tolerance) return null;
+  }
+  if (startIndex === bars.length - 1) return null;
 
   const start = bars[startIndex];
   const window = bars.slice(startIndex);
+  // Intraday highs and lows do not tell us which happened first.
+  let peak = start;
+  let worst = 0;
+  let peakDate = null;
+  let troughDate = null;
+  for (const bar of window) {
+    if (bar.c >= peak.c) peak = bar;
+    const decline = (bar.c / peak.c - 1) * 100;
+    if (decline < worst) {
+      worst = decline;
+      peakDate = isoDay(peak.t);
+      troughDate = isoDay(bar.t);
+    }
+  }
   const years = (end.t - start.t) / (365.25 * 86_400_000);
   return {
+    maxDrawdownPct: round(worst) || 0,
+    peakDate,
+    troughDate,
+    observations: window.length,
     startDate: isoDay(start.t),
     startClose: round(start.c, 4),
     endDate: isoDay(end.t),
@@ -132,7 +161,7 @@ export async function getPerformance(args: PerformanceArgs, deps: PerformanceDep
         symbol,
         name,
         currency: history!.currency,
-        bars: args.period === "3y" || args.period === "5y" ? "weekly" : "daily",
+        bars: history!.interval === "1wk" ? "weekly" : "daily",
         ...result,
       };
     })
@@ -143,7 +172,7 @@ export async function getPerformance(args: PerformanceArgs, deps: PerformanceDep
 export const performanceTool: ToolDefinition<PerformanceArgs, PerformanceResult> = {
   name: "get_performance",
   description:
-    "Best tool for returns and comparisons. Give 1–5 company names or tickers and a period (1w,1m,3m,6m,ytd,1y,3y,5y); it resolves each name, and returns start/end dates and closes, the % return (already computed — quote it as is), annualised return for 1y+, and the period high/low. Names matching several companies come back 'ambiguous' with candidates: ask the user which one.",
+    "Use for returns, maximum drawdown and comparisons. maxDrawdownPct is the worst signed peak-to-trough change across observed closes, with peakDate and troughDate. State the sampling frequency and dates. Give 1–5 company names or tickers and a period (1w,1m,3m,6m,ytd,1y,3y,5y); it resolves each name, and returns start/end dates and closes, the % return (already computed — quote it as is), annualised return for 1y+, and the period high/low. Names matching several companies come back 'ambiguous' with candidates: ask the user which one.",
   parameters: {
     type: "object",
     properties: {

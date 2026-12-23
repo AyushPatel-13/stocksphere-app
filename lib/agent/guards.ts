@@ -93,7 +93,9 @@ const METRIC_WORDS = /\b(?:p\/e|pe ratio|price[-\s]to[-\s]earnings|p\/b|dividend
  * offending numbers with a little context, for a visible note.
  */
 export function findUnsourcedComparisons(answer: string, dataTexts: string[]): string[] {
-  const data = dataTexts.flatMap(numbersIn).map(Math.abs);
+  // A peak on January 20 or a news item on March 22 cannot substantiate a P/E of 20–22.
+  const timestamp = /\b\d{4}-\d{2}-\d{2}(?:[T ]\d{2}:\d{2}(?::\d{2}(?:\.\d+)?)?(?:Z|[+-]\d{2}:?\d{2})?)?/g;
+  const data = dataTexts.flatMap((text) => numbersIn(text.replace(timestamp, " "))).map(Math.abs);
   const inData = (n: number) => data.some((d) => Math.abs(d - n) <= 0.051 || (d > 0 && Math.abs(d - n) / d <= 0.005));
   const found: string[] = [];
 

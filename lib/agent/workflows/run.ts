@@ -125,7 +125,14 @@ function addPerformance(g: Gatherer, r: ToolResult<unknown>, period: string) {
     title: `Price return over ${period} (daily closes, excludes dividends)`,
     source: r.source,
     fetchedAt: r.fetchedAt,
-    data: rows.map((row) => ({ symbol: row.symbol, currency: row.currency, from: `${row.startDate} close ${row.startClose}`, to: `${row.endDate} close ${row.endClose}`, returnPct: row.returnPct, periodHigh: row.periodHigh, periodLow: row.periodLow })),
+    data: rows.map((row) => ({
+      symbol: row.symbol, currency: row.currency,
+      from: `${row.startDate} close ${row.startClose}`,
+      to: `${row.endDate} close ${row.endClose}`,
+      returnPct: row.returnPct, periodHigh: row.periodHigh, periodLow: row.periodLow,
+      bars: row.bars, observations: row.observations,
+      maxDrawdownPct: row.maxDrawdownPct, peakDate: row.peakDate, troughDate: row.troughDate,
+    })),
   });
 }
 

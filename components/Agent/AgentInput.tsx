@@ -73,7 +73,7 @@ export default function AgentInput({
           onChange={(event) => setValue(event.target.value)}
           onKeyDown={handleKeyDown}
           placeholder={placeholder}
-          className="max-h-[140px] min-h-[24px] flex-1 resize-none bg-transparent py-1 text-[13.5px] leading-relaxed text-white placeholder:text-[#666] focus:outline-none"
+          className="max-h-[140px] min-h-[24px] min-w-0 flex-1 resize-none bg-transparent py-1 text-base leading-relaxed text-white placeholder:text-gray-400 md:text-sm focus:outline-none"
         />
 
         <button
@@ -81,7 +81,7 @@ export default function AgentInput({
           onClick={submit}
           disabled={busy || value.trim().length === 0}
           aria-label="Send message"
-          className="mb-0.5 flex h-8 w-8 shrink-0 items-center justify-center rounded-xl bg-green-500 text-black transition hover:bg-green-400 focus:outline-none focus-visible:ring-2 focus-visible:ring-green-500/50 disabled:cursor-not-allowed disabled:bg-[#2a2a2a] disabled:text-[#666]"
+          className="mb-0.5 flex h-11 w-11 shrink-0 items-center justify-center rounded-xl bg-green-500 text-black transition hover:bg-green-400 focus:outline-none focus-visible:ring-2 focus-visible:ring-green-500/50 disabled:cursor-not-allowed disabled:bg-[#2a2a2a] disabled:text-[#666]"
         >
           <svg
             width="15"
@@ -100,9 +100,9 @@ export default function AgentInput({
         </button>
       </div>
 
-      <div className="mt-1.5 flex items-center justify-between px-1 text-[11px] text-[#5a5a5a]">
+      <div className="mt-1.5 flex items-center justify-between px-1 text-[11px] gap-2 text-gray-400">
         <span>
-          Enter to send · Shift + Enter for a new line
+          {busy ? "Reply in progress. You can draft your next question." : "Enter to send · Shift + Enter for a new line"}
         </span>
 
         {remaining <= 100 && (

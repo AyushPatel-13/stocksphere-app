@@ -502,6 +502,10 @@ export function summariseGathered(fetched: Map<string, ToolResult<unknown>>): st
       for (const row of data.rows as Record<string, unknown>[]) {
         if (row.status !== "ok" || typeof row.returnPct !== "number") continue;
         lines.push(`- ${String(row.symbol)}: ${row.startClose} (${String(row.startDate)}) → ${row.endClose} (${String(row.endDate)}), ${row.returnPct >= 0 ? "+" : ""}${row.returnPct}% over ${String(data.period)}`);
+        if (typeof row.maxDrawdownPct === "number") {
+          const dates = row.peakDate && row.troughDate ? ` (${row.peakDate} → ${row.troughDate})` : "";
+          lines.push(`  Maximum drawdown across ${row.bars} closes: ${row.maxDrawdownPct}%${dates}`);
+        }
       }
     }
     if (tool === "calculate" && typeof data.rounded === "number" && Array.isArray(data.inputs)) {

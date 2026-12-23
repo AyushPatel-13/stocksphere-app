@@ -26,7 +26,7 @@ const TOOL_DATA: Record<string, (args: Record<string, unknown>) => ToolResult<un
   get_price: (a) => ok({ symbol: a.symbol, price: 2530, currency: "INR", change: 23.1, changePercent: 0.92, lastUpdated: "2026-10-23T10:29:41Z", source: "Upstox" }, "StockSphere Market Quote Service"),
   get_company: () => ok({ name: "TCS Ltd", description: "IT services company.", descriptionSource: "Wikipedia: https://en.wikipedia.org/wiki/TCS" }, "Company Service"),
   get_financials: () => ok({ pe: 17.64, currency: "INR", sources: { pe: "Upstox" } }, "StockSphere Financials Service"),
-  get_performance: (a) => ok({ rows: (a.stocks as string[]).map((s) => ({ status: "ok", symbol: s, currency: "INR", startDate: "2025-10-23", startClose: 3077, endDate: "2026-10-23", endClose: 2530, returnPct: -17.68 })) }, "Performance"),
+  get_performance: (a) => ok({ rows: (a.stocks as string[]).map((s) => ({ status: "ok", symbol: s, currency: "INR", startDate: "2025-10-23", startClose: 3077, endDate: "2026-10-23", endClose: 2530, returnPct: -17.68, maxDrawdownPct: -23.5, peakDate: "2026-01-20", troughDate: "2026-03-10", bars: "daily" })) }, "Performance"),
   get_news: () =>
     ok([
       { headline: "TCS wins large deal", summary: "A deal was reported.", url: "https://upstox.com/news/tcs-deal", source: "Upstox", publishedAt: "2026-10-22T08:00:00Z" },
@@ -103,6 +103,8 @@ test("evidence carries source, timestamp and only URLs the sources gave", async 
   const user = String(h.seen[0].messages[1].content);
   assert.match(user, /\[E1\] Latest price, TCS Ltd — source: StockSphere Market Quote Service \(Upstox\), as of 2026-10-23T10:29:41Z/);
   assert.match(user, /Price return over 1 year \(daily closes, excludes dividends\)/);
+  assert.match(user, /"maxDrawdownPct":-23.5/);
+  assert.match(user, /"peakDate":"2026-01-20","troughDate":"2026-03-10"/);
   // The model is shown no URLs to copy: they live in the evidence records, not the pack.
   assert.doesNotMatch(user, /https:\/\/upstox\.com/);
 });

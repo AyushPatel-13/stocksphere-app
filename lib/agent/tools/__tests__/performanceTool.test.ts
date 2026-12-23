@@ -139,3 +139,26 @@ test("resolve_symbol reports a bestMatch for a plain ticker and none for a tie",
   ] as never);
   assert.equal(((await tied.execute({ query: "Tata" })).data as SymbolResolution).bestMatch, null);
 });
+
+test("a stale start cannot inflate the requested window or substitute for a missing year-end close", () => {
+  assert.equal(periodReturn([bar(180, 50), bar(15, 95), bar(0, 100)], "1m"), null);
+  assert.equal(periodReturn([bar(180, 50), bar(29, 80), bar(0, 100)], "1m")?.returnPct, 25);
+  assert.equal(periodReturn([bar(289, 50), bar(0, 100)], "ytd"), null);
+});
+
+test("maximum drawdown uses ordered closes and survives a recovery to a new high", () => {
+  const r = periodReturn([bar(0, 150), bar(30, 100), bar(10, 90, 200, 50), bar(20, 120)], "1m")!;
+  assert.equal(r.returnPct, 50);
+  assert.equal(r.maxDrawdownPct, -25);
+  assert.equal(r.peakDate, "2026-09-29");
+  assert.equal(r.troughDate, "2026-10-09");
+  assert.equal(r.observations, 4);
+});
+
+test("rising closes have no drawdown dates and invalid closes are ignored", () => {
+  const r = periodReturn([bar(30, 100), bar(12, Infinity), bar(0, 110)], "1m")!;
+  assert.equal(r.maxDrawdownPct, 0);
+  assert.equal(r.peakDate, null);
+  assert.equal(r.troughDate, null);
+  assert.equal(r.observations, 2);
+});

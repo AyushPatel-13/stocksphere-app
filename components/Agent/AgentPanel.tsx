@@ -47,11 +47,15 @@ export default function AgentPanel({
   useEffect(() => {
     if (!open) return;
 
+    const trigger = document.activeElement;
     const id = window.setTimeout(() => {
       document.getElementById("agent-input")?.focus();
     }, 50);
 
-    return () => window.clearTimeout(id);
+    return () => {
+      window.clearTimeout(id);
+      if (trigger instanceof HTMLElement) trigger.focus({ preventScroll: true });
+    };
   }, [open]);
 
   return (
@@ -62,7 +66,7 @@ export default function AgentPanel({
       className={[
         "fixed inset-y-0 right-0 z-[100] flex w-full flex-col",
         "border-l border-[#222] bg-[#0a0a0a] shadow-2xl md:w-[440px]",
-        "transition-transform duration-300 ease-out will-change-transform",
+        "motion-reduce:transition-none transition-transform duration-300 ease-out will-change-transform",
         open ? "translate-x-0" : "translate-x-full",
       ].join(" ")}
     >

@@ -93,11 +93,11 @@ export default function AgentMessages({
   onConsent: (allow: boolean) => void;
 }) {
   const scrollRef = useRef<HTMLDivElement>(null);
-  const bottomRef = useRef<HTMLDivElement>(null);
 
   // Keep the newest turn in view as the conversation grows.
   useEffect(() => {
-    bottomRef.current?.scrollIntoView({ block: "end" });
+    const pane = scrollRef.current;
+    if (pane) pane.scrollTop = messages.length ? pane.scrollHeight : 0;
   }, [messages, isSending, failure]);
 
   const isEmpty = messages.length === 0;
@@ -109,16 +109,14 @@ export default function AgentMessages({
     >
       {isEmpty ? (
         <div className="space-y-4">
-          <div className="rounded-2xl border border-[#222] bg-[#141414] px-4 py-3.5">
-            <p className="text-[13.5px] font-semibold text-white">
+          <div className="rounded-2xl border border-emerald-400/20 bg-linear-to-br from-emerald-400/10 to-transparent p-4">
+            <p className="text-lg font-semibold tracking-tight text-white">
               Ask about{" "}
               <span className="text-green-400">{symbol ?? "any stock"}</span>
             </p>
-            <p className="mt-1 text-[12.5px] leading-relaxed text-[#888]">
-              I can pull live prices, company details, recent news, financials
-              and price history straight from StockSphere&apos;s data — then
-              explain what they mean. I won&apos;t guess at numbers I
-              couldn&apos;t retrieve.
+            <p className="mt-1 text-sm leading-relaxed text-gray-300">
+              Explore returns, risks and recent news. Choose a question below
+              to send it, or write your own. Prices may be delayed.
             </p>
           </div>
 
@@ -147,8 +145,6 @@ export default function AgentMessages({
           <FailureNotice failure={failure} onRetry={onRetry} />
         </div>
       )}
-
-      <div ref={bottomRef} />
     </div>
   );
 }
