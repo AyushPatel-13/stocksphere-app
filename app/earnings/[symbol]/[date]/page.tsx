@@ -26,7 +26,7 @@ async function loadRoom(symbol: string, date: string, now: number = Date.now()) 
 
 export default async function EarningsRoomPage({ params }: { params: Promise<{ symbol: string; date: string }> }) {
   const { symbol: rawSymbol, date } = await params;
-  const symbol = decodeURIComponent(rawSymbol).toUpperCase();
+  const symbol = rawSymbol.toUpperCase();
   if (!isValidSymbol(symbol)) notFound();
   // A failed lookup isn't a missing room: say so instead of answering 404.
   const room = await loadRoom(symbol, date);

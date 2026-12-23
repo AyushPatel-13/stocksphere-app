@@ -33,8 +33,8 @@ export async function POST(
     if (!result.ok) {
       return NextResponse.json({ success: false, error: result.error, code: result.code }, { status: result.status });
     }
-    const { ok: _ok, status, ...body } = result;
-    return NextResponse.json({ success: true, ...body }, { status });
+    const { ok, status, ...body } = result;
+    return NextResponse.json({ success: ok, ...body }, { status });
   } catch (error) {
     console.error("Paper order error:", error);
     return NextResponse.json({ success: false, error: "Couldn't place the order. Please try again." }, { status: 500 });

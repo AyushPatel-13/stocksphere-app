@@ -26,7 +26,7 @@ const NO_STATS: PredictionStats = { resolved: 0, wins: 0, points: 0 };
  */
 export default function UserProfilePage() {
   const params = useParams();
-  const username = decodeURIComponent(String(params.username ?? "")).toLowerCase();
+  const username = String(params.username ?? "").toLowerCase();
   const user = useCommunityUser();
 
   // undefined while loading, null when no member has this handle.

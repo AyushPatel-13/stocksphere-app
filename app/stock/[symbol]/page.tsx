@@ -1,3 +1,4 @@
+import { dailyTrend, earningsYield } from "@/lib/services/research";
 import Link from "next/link";
 import type { ReactNode } from "react";
 
@@ -6,7 +7,8 @@ import RecentSearchTracker from "@/app/RecentSearchTracker";
 import StockBoard from "@/components/Community/StockBoard";
 import StockTheses from "@/components/Theses/StockTheses";
 import StockEvents from "@/app/StockEvents";
-import StockHeader from "@/components/Stock/StockHeader";
+import Image from "next/image";
+import { safeUrl } from "@/lib/services/marketNews";
 import PriceChart from "@/components/Charts/PriceChart";
 import TradePanel from "@/components/Stock/TradePanel";
 import { exchangeLabel } from "@/lib/paper/ticket";
@@ -107,7 +109,7 @@ const SP_STYLES = `
 }
 .sp-tabs a:hover { color: #fff; border-bottom-color: #22c55e; }
 .sp-tabs a:focus-visible { outline: 2px solid #22c55e; outline-offset: -2px; border-radius: 6px; }
-.sp-anchor { scroll-margin-top: 80px; }
+.sp-anchor { scroll-margin-top: 8px; }
 
 /* ---------- header ---------- */
 .sp-hero {
@@ -306,22 +308,22 @@ export default async function StockPage({
 }) {
   const { symbol } = await params;
   // Independent lookups, fetched together rather than one after another.
-  // The year of daily bars is only for the 52-week range when the
-  // fundamentals provider doesn't report one (it's cached by the history
-  // service and shared with the chart's 1Y view).
+  // Reuse the chart history for range and trend calculations.
   const asset = resolveAsset("stock", symbol);
-  const [quote, company, news, financials, yearHistory] = await Promise.all([
+  const [quote, company, news, financials, yearHistory, yahooFundamentals, dividends] = await Promise.all([
     getPrice(symbol),
     getCompany(symbol),
     getNews(symbol),
     getFinancials(symbol),
     asset ? getHistory(asset, "1y").catch(() => null) : Promise.resolve(null),
+    asset ? getYahooFundamentals(asset.yahoo).catch(() => null) : Promise.resolve(null),
+    asset ? getYahooDividends(asset.yahoo).catch(() => null) : Promise.resolve(null),
   ]);
   const range52w = fiftyTwoWeekRange(yearHistory);
 
   // A listing that was renamed or demerged (an old link, a saved holding):
   // point to what trades now instead of a page no provider can price.
-  const retired = quote ? null : retiredListing(decodeURIComponent(symbol));
+  const retired = quote ? null : retiredListing(symbol);
   if (retired) {
     return (
       <div className="sp-root">
@@ -353,7 +355,7 @@ export default async function StockPage({
         <style>{SP_STYLES}</style>
         <div className="sp-shell">
           <div className="sp-hero" style={{ flexDirection: "column", alignItems: "flex-start", gap: "10px" }}>
-            <h1 className="sp-symbol">{decodeURIComponent(symbol).toUpperCase()}</h1>
+            <h1 className="sp-symbol">{symbol.toUpperCase()}</h1>
             <p style={{ color: "#aaa", margin: 0 }}>
               We couldn&apos;t find this stock in any of our data sources. Check the ticker, or search by company name.
             </p>
@@ -373,11 +375,8 @@ export default async function StockPage({
   // dividends or descriptions): Yahoo fundamentals and dividends, and a
   // Wikipedia summary for the overview. Each is labelled with its source.
   const companyName = yearHistory?.name ?? (company?.name ? titleCase(company.name) : null);
-  const [yahooFundamentals, dividends, wiki] = await Promise.all([
-    asset ? getYahooFundamentals(asset.yahoo).catch(() => null) : Promise.resolve(null),
-    asset ? getYahooDividends(asset.yahoo).catch(() => null) : Promise.resolve(null),
-    !company?.description && companyName ? getCompanySummary(companyName).catch(() => null) : Promise.resolve(null),
-  ]);
+  const wiki = !company?.description && companyName ? await getCompanySummary(companyName).catch(() => null) : null;
+  const trend = yearHistory?.interval === "1d" ? dailyTrend(yearHistory.candles) : null;
   const keyStats = buildKeyStats({
     price: typeof quote?.price === "number" ? quote.price : null,
     provider: financials,
@@ -386,6 +385,7 @@ export default async function StockPage({
     yahoo: yahooFundamentals,
     dividends,
   });
+  const yieldPct = earningsYield(keyStats.pe?.value);
   const statsCurrency = quote?.currency ?? asset?.currency ?? null;
   const overview = company
     ? { ...company, description: company.description || wiki?.text || "" }
@@ -423,8 +423,8 @@ export default async function StockPage({
   // unconditionally, so a quote that arrived without one rendered a bare "()"
   // in red underneath the price. The condition is on what can be displayed, not
   // on what was fetched: no quote value is altered or invented here.
-  const changeValue = Number(liveChange);
-  const changePercentValue = Number(liveChangePercent);
+  const changeValue = liveChange ?? NaN;
+  const changePercentValue = liveChangePercent ?? NaN;
 
   const hasChange = Number.isFinite(changeValue);
   const changeIsUp = hasChange && changeValue >= 0;
@@ -440,14 +440,14 @@ export default async function StockPage({
           <div className="min-w-0 lg:col-start-1 lg:row-start-1">
         <header className="sp-hero">
           <div className="flex items-center gap-3">
-            <StockAvatar symbol={decodeURIComponent(symbol)} size={48} />
+            <StockAvatar symbol={symbol} size={48} />
             <div>
               <h1 className="sp-symbol">{symbol}</h1>
 
               <p className="sp-company">
                 {company?.name ?? companyName}
                 {(company?.name ?? companyName) ? " · " : ""}
-                {exchangeLabel("stock", decodeURIComponent(symbol))}
+                {exchangeLabel("stock", symbol)}
               </p>
             </div>
           </div>
@@ -504,12 +504,13 @@ export default async function StockPage({
           {/* Paper trading and the user's recorded holdings; beside the chart
               on desktop, straight after it on a phone. */}
           <aside aria-label="Trade" className="min-w-0 lg:sticky lg:top-20 lg:col-start-2 lg:row-span-2 lg:row-start-1">
-            <TradePanel symbol={decodeURIComponent(symbol)} name={companyName ?? decodeURIComponent(symbol).toUpperCase()} />
+            <TradePanel symbol={symbol} name={companyName ?? symbol.toUpperCase()} />
           </aside>
 
           <div className="min-w-0 lg:col-start-1 lg:row-start-2">
         <nav aria-label="Sections" className="sp-tabs">
           <a href="#overview">Overview</a>
+          {trend && <a href="#trend">Trend</a>}
           <a href="#financials">Financials</a>
           <a href="#news">News</a>
           <a href="#community">Community</a>
@@ -556,6 +557,10 @@ export default async function StockPage({
           />
 
           <Stat
+            label="Earnings yield"
+            value={<span title="100 divided by positive P/E">{yieldPct === null ? "N/A" : yieldPct + "%"}</span>}
+          />
+          <Stat
             label="EPS (TTM)"
             value={<span title={keyStats.eps?.source}>{keyStats.eps ? formatCurrency(keyStats.eps.value, currencySymbol) : "N/A"}</span>}
           />
@@ -586,6 +591,20 @@ export default async function StockPage({
         <CompanyOverview company={overview} source={!company?.description && wiki ? { label: "Wikipedia", url: wiki.url } : null} />
         </div>
 
+        {trend && yearHistory && (
+          <section id="trend" className="sp-anchor my-6 rounded-2xl border border-emerald-300/20 bg-emerald-300/5 p-5">
+            <h2 className="text-lg font-semibold">Trend &amp; momentum</h2>
+            <p className="mt-1 text-xs text-gray-400">{yearHistory.source} · Daily closes through {trend.asOf} · {yearHistory.currency}</p>
+            <dl className="mt-4 grid grid-cols-2 gap-4 sm:grid-cols-3">
+              <Stat label="50-day average" value={trend.sma50 ?? "N/A"} />
+              <Stat label="200-day average" value={trend.sma200 ?? "N/A"} />
+              <Stat label="RSI (14)" value={trend.rsi14 ?? "N/A"} />
+            </dl>
+            <p className="mt-4 text-sm leading-relaxed text-gray-300">
+              The averages track short and long price trends. RSI compares recent gains with losses on a scale of 0 to 100. Readings above 70 or below 30 can persist.
+            </p>
+          </section>
+        )}
         <div id="financials" className="sp-anchor">
           <Financials symbol={symbol} />
         </div>
@@ -597,21 +616,28 @@ export default async function StockPage({
         <h2 id="news" className="sp-section-title sp-anchor">Latest News</h2>
 
         <div className="sp-news">
-          {(news as NewsArticle[]).slice(0, 10).map((item) => (
-            <article className="sp-news-card" key={item.id}>
-              <img
-                className="sp-news-image"
-                src={item.image}
-                alt={item.headline}
-              />
-
-              <div className="sp-news-body">
-                <h3 className="sp-news-headline">{item.headline}</h3>
-
-                <p className="sp-news-source">{item.source}</p>
-              </div>
-            </article>
-          ))}
+          {(news as NewsArticle[]).slice(0, 10).map((item) => {
+            const url = safeUrl(item.url);
+            const image = safeUrl(item.image);
+            return (
+              <article className="sp-news-card" key={item.id}>
+                {image && (
+                  <Image unoptimized loading="lazy" className="sp-news-image"
+                    src={image} width={480} height={180} alt="" />
+                )}
+                <div className="sp-news-body">
+                  <h3 className="sp-news-headline">
+                    {url ? (
+                      <a href={url} target="_blank" rel="noopener noreferrer" className="hover:text-emerald-300 hover:underline">
+                        {item.headline} <span aria-hidden="true">↗</span>
+                      </a>
+                    ) : item.headline}
+                  </h3>
+                  <p className="sp-news-source">{item.source}</p>
+                </div>
+              </article>
+            );
+          })}
 
           {news.length === 0 ? (
             <p className="sp-empty">
@@ -633,7 +659,7 @@ export default async function StockPage({
           <p className="mt-3 flex flex-wrap gap-x-4 gap-y-1 text-sm">
             <Link href="/earnings" className="text-[#888] hover:text-white">Earnings rooms →</Link>
             <Link href="/impact" className="text-[#888] hover:text-white">Impact map →</Link>
-            <Link href={`/theses?symbol=${encodeURIComponent(decodeURIComponent(symbol).toUpperCase())}`} className="text-[#888] hover:text-white">Theses →</Link>
+            <Link href={`/theses?symbol=${encodeURIComponent(symbol.toUpperCase())}`} className="text-[#888] hover:text-white">Theses →</Link>
           </p>
         </div>
           </div>

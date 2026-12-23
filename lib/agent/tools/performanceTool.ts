@@ -1,3 +1,4 @@
+import { dailyTrend } from "@/lib/services/research";
 import { z } from "zod";
 
 import type { Candle } from "@/lib/apis/yahooChart";
@@ -15,7 +16,7 @@ export { pickCandidate };
  * its candidates — never guessed.
  */
 
-const SOURCE = "StockSphere Performance (Yahoo Finance history, may be delayed)";
+const SOURCE = "StockSphere Performance (Yahoo Finance or Upstox history, may be delayed)";
 
 export const PERIODS = ["1w", "1m", "3m", "6m", "ytd", "1y", "3y", "5y"] as const;
 export type Period = (typeof PERIODS)[number];
@@ -63,6 +64,8 @@ export type PerformanceRow =
       peakDate: string | null;
       troughDate: string | null;
       observations: number;
+      historySource: History["source"];
+      trend: ReturnType<typeof dailyTrend>;
       periodHigh: number;
       periodLow: number;
       bars: "daily" | "weekly";
@@ -76,7 +79,7 @@ const round = (v: number, d = 2) => Math.round(v * 10 ** d) / 10 ** d;
 const isoDay = (t: number) => new Date(t).toISOString().slice(0, 10);
 
 /** Period return from bars: last close vs the last close on or before (end − period). */
-export function periodReturn(candles: Candle[], period: Period): Omit<Extract<PerformanceRow, { status: "ok" }>, "query" | "status" | "symbol" | "name" | "currency" | "bars"> | null {
+export function periodReturn(candles: Candle[], period: Period): Omit<Extract<PerformanceRow, { status: "ok" }>, "query" | "status" | "symbol" | "name" | "currency" | "bars" | "historySource" | "trend"> | null {
   const bars = candles.filter((c) => Number.isFinite(c.c) && c.c > 0 && Number.isFinite(new Date(c.t).getTime())).sort((a, b) => a.t - b.t);
   if (bars.length < 2) return null;
   const end = bars[bars.length - 1];
@@ -162,6 +165,8 @@ export async function getPerformance(args: PerformanceArgs, deps: PerformanceDep
         name,
         currency: history!.currency,
         bars: history!.interval === "1wk" ? "weekly" : "daily",
+        historySource: history!.source,
+        trend: history!.interval === "1d" ? dailyTrend(history!.candles) : null,
         ...result,
       };
     })
@@ -172,7 +177,7 @@ export async function getPerformance(args: PerformanceArgs, deps: PerformanceDep
 export const performanceTool: ToolDefinition<PerformanceArgs, PerformanceResult> = {
   name: "get_performance",
   description:
-    "Use for returns, maximum drawdown and comparisons. maxDrawdownPct is the worst signed peak-to-trough change across observed closes, with peakDate and troughDate. State the sampling frequency and dates. Give 1–5 company names or tickers and a period (1w,1m,3m,6m,ytd,1y,3y,5y); it resolves each name, and returns start/end dates and closes, the % return (already computed — quote it as is), annualised return for 1y+, and the period high/low. Names matching several companies come back 'ambiguous' with candidates: ask the user which one.",
+    "For RSI(14), 50/200-session simple moving averages, use period 1m and quote trend.asOf. Weekly data has no daily trend. Use for returns, maximum drawdown and comparisons. maxDrawdownPct is the worst signed peak-to-trough change across observed closes, with peakDate and troughDate. State the sampling frequency and dates. Give 1–5 company names or tickers and a period (1w,1m,3m,6m,ytd,1y,3y,5y); it resolves each name, and returns start/end dates and closes, the % return (already computed — quote it as is), annualised return for 1y+, and the period high/low. Names matching several companies come back 'ambiguous' with candidates: ask the user which one.",
   parameters: {
     type: "object",
     properties: {

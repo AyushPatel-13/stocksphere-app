@@ -79,7 +79,7 @@ type Load<T> = { status: "loading" } | { status: "error" } | { status: "ready"; 
 
 async function getJson<T>(url: string, pick: (json: Record<string, unknown>) => T): Promise<Load<T>> {
   try {
-    const response = await fetch(url);
+    const response = await fetch(url, { signal: AbortSignal.timeout(20000) });
     const json = await response.json();
     if (!response.ok || json?.success === false) return { status: "error" };
     return { status: "ready", data: pick(json) };

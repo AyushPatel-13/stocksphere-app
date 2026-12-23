@@ -15,7 +15,7 @@ export const metadata: Metadata = {
  */
 export default async function IpoCommunityPage({ params }: { params: Promise<{ id: string }> }) {
   const { id } = await params;
-  const ipoId = decodeURIComponent(id);
+  const ipoId = id;
   if (!isIpoId(ipoId)) notFound();
   return <IpoCommunity ipoId={ipoId} />;
 }

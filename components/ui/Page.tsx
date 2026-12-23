@@ -1,20 +1,9 @@
 import type { ReactNode } from "react";
 
-/**
- * Shared page primitives.
- *
- * The polished pages (Home, Stock, Portfolio, Indices) all use the same look:
- * a black page, one centred 1080px column, #111 cards on #222 borders, #888
- * muted text and #22c55e for gains and accents. These components carry that
- * look so the simpler pages cannot drift from it.
- *
- * The navbar lives in the root layout and renders 65px (64px plus its 1px
- * border), which is why the shell subtracts 65.
- */
-
+/** Shared layout for market, research, community and account pages. */
 export function PageShell({ children }: { children: ReactNode }) {
   return (
-    <main className="min-h-[calc(100vh_-_65px)] bg-black text-white">
+    <main className="min-h-[calc(100dvh_-_114px)] xl:min-h-[calc(100dvh_-_65px)] bg-linear-to-b from-[#0a1715] via-black via-80% to-black text-white">
       <div className="mx-auto w-full max-w-[1080px] px-4 pb-24 pt-8 sm:px-6 sm:pt-10 lg:px-8">
         {children}
       </div>
@@ -34,10 +23,10 @@ export function PageHeader({
   actions?: ReactNode;
 }) {
   return (
-    <header className="mb-8 flex flex-col gap-4 sm:flex-row sm:items-end sm:justify-between">
+    <header className="mb-7 flex flex-col gap-4 border-b border-emerald-100/10 pb-6 md:flex-row md:flex-wrap md:items-end md:justify-between">
       <div className="min-w-0">
         {eyebrow && (
-          <p className="mb-2 text-xs font-semibold uppercase tracking-[0.08em] text-[#22c55e]">
+          <p className="mb-2 text-xs font-semibold uppercase tracking-[0.08em] text-emerald-300">
             {eyebrow}
           </p>
         )}
@@ -47,13 +36,13 @@ export function PageHeader({
         </h1>
 
         {description && (
-          <p className="mt-2 max-w-2xl text-sm leading-relaxed text-[#888] sm:text-[15px]">
+          <p className="mt-2 max-w-2xl text-sm leading-relaxed text-gray-300 sm:text-[15px]">
             {description}
           </p>
         )}
       </div>
 
-      {actions && <div className="flex shrink-0 gap-2">{actions}</div>}
+      {actions && <div className="flex flex-wrap gap-2">{actions}</div>}
     </header>
   );
 }
@@ -69,7 +58,7 @@ export function Panel({
 }) {
   return (
     <Tag
-      className={`rounded-2xl border border-[#222] bg-[#111] p-5 ${className}`}
+      className={`rounded-2xl border border-white/10 bg-[#101617] p-4 sm:p-5 ${className}`}
     >
       {children}
     </Tag>
@@ -84,9 +73,9 @@ export function SectionTitle({
   aside?: ReactNode;
 }) {
   return (
-    <div className="mb-4 mt-10 flex items-baseline justify-between gap-4">
+    <div className="mb-4 mt-10 flex flex-wrap items-baseline justify-between gap-4">
       <h2 className="text-lg font-semibold tracking-tight">{children}</h2>
-      {aside && <span className="text-xs text-[#777]">{aside}</span>}
+      {aside && <span className="text-xs text-gray-400">{aside}</span>}
     </div>
   );
 }
@@ -113,7 +102,7 @@ export function EmptyState({
       <p className="font-semibold text-white">{title}</p>
 
       {description && (
-        <p className="mt-1.5 max-w-sm text-sm leading-relaxed text-[#777]">
+        <p className="mt-1.5 max-w-sm text-sm leading-relaxed text-gray-400">
           {description}
         </p>
       )}
@@ -141,7 +130,7 @@ export function StatCard({
 
   return (
     <div className="rounded-2xl border border-[#222] bg-[#111] p-4 sm:p-5">
-      <p className="text-[11px] font-medium uppercase tracking-[0.06em] text-[#777]">
+      <p className="text-[11px] font-medium uppercase tracking-[0.06em] text-gray-400">
         {label}
       </p>
       <p className={`mt-2 text-xl font-semibold tracking-tight sm:text-2xl ${valueColor}`}>

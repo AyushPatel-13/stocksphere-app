@@ -29,3 +29,30 @@ body {
   background: rgba(34, 197, 94, 0.35);
   color: #fff;
 }
+
+html { scroll-padding-top: 7.5rem; }
+@media (min-width: 1280px) { html { scroll-padding-top: 4.5rem; } }
+.research-hero {
+  background: radial-gradient(ellipse at 18% 0%, #10372e, transparent 68%), #080e10;
+  border-bottom: 1px solid #20342f;
+}
+@layer base {
+  :where(a, button, input, select, textarea, summary):focus-visible {
+    outline: 2px solid #6ee7b7;
+    outline-offset: 3px;
+  }
+  button:enabled, summary { cursor: pointer; }
+  table { font-variant-numeric: tabular-nums; }
+  h1, h2 { text-wrap: balance; }
+}
+@media (max-width: 639px) {
+  input:not([type="checkbox"], [type="radio"]), select, textarea { font-size: 16px; }
+}
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after {
+    scroll-behavior: auto !important;
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+  }
+}

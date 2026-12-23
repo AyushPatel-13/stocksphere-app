@@ -93,7 +93,7 @@ function AssetView() {
   const router = useRouter();
 
   const type = String(params.type ?? "") as Exclude<AssetType, "stock">;
-  const symbol = decodeURIComponent(String(params.symbol ?? "")).toUpperCase();
+  const symbol = String(params.symbol ?? "").toUpperCase();
   const vs = search.get("vs")?.toUpperCase() === "USD" ? "USD" : "INR";
 
   const valid = type in TYPE_LABEL;

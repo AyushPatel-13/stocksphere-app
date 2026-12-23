@@ -28,7 +28,9 @@ export default function HomeNews({ limit = 6 }: { limit?: number }) {
   useEffect(() => {
     let cancelled = false;
 
-    fetch(`/api/news?region=${region}`)
+    const controller = new AbortController();
+    const timeout = setTimeout(() => controller.abort(), 15000);
+    fetch(`/api/news?region=${region}`, { signal: controller.signal })
       .then((response) => response.json())
       .then((data) => {
         if (cancelled) return;
@@ -36,10 +38,12 @@ export default function HomeNews({ limit = 6 }: { limit?: number }) {
       })
       .catch(() => {
         if (!cancelled) setState({ status: "error" });
-      });
+      }).finally(() => clearTimeout(timeout));
 
     return () => {
       cancelled = true;
+      clearTimeout(timeout);
+      controller.abort();
     };
   }, [region, limit]);
 

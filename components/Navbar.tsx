@@ -34,9 +34,10 @@ export default function Navbar() {
   const inMore = navigation.some((item) => !item.primary && isActive(item.href));
 
   useEffect(() => {
-    supabase.auth.getUser().then(({ data }) => {
-      setUser(data.user);
+    const { data } = supabase.auth.onAuthStateChange((_event, session) => {
+      setUser(session?.user ?? null);
     });
+    return () => data.subscription.unsubscribe();
   }, []);
 
   const logout = signOutAndLeave;
@@ -55,7 +56,7 @@ export default function Navbar() {
     null;
 
   return (
-    <header className="sticky top-0 z-50 border-b border-[#222] bg-black/95 backdrop-blur">
+    <header className="sticky top-0 z-50 border-b border-[#222] bg-[#090e10]/95 backdrop-blur-xl">
       <div className="mx-auto flex h-16 max-w-[1600px] items-center gap-4 px-4 sm:gap-6 sm:px-5">
 
         {/* Logo */}
@@ -76,21 +77,21 @@ export default function Navbar() {
   Stock<span className="text-green-500">Sphere</span>
 </div>
 
-            <div className="text-[10px] text-[#777]">
+            <div className="text-[10px] text-gray-400">
               Where Investors Think Together
             </div>
           </div>
         </Link>
 
         {/* Navigation: the main pages, then everything else under "More". */}
-        <nav aria-label="Main" className="hidden min-w-0 items-center gap-0.5 lg:flex">
+        <nav aria-label="Main" className="hidden min-w-0 items-center gap-0.5 xl:flex">
           {navigation.filter((item) => item.primary).map((item) => (
             <Link
               key={item.href}
               href={item.href}
               aria-current={isActive(item.href) ? "page" : undefined}
               className={`shrink-0 rounded-lg px-2.5 py-2 text-sm font-medium transition-colors hover:bg-[#1a1a1a] hover:text-white focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-green-500/40 ${
-                isActive(item.href) ? "bg-[#161616] text-white" : "text-[#c9c9c9]"
+                isActive(item.href) ? "bg-emerald-400/10 text-emerald-300" : "text-[#c9c9c9]"
               }`}
             >
               {item.label}
@@ -102,7 +103,7 @@ export default function Navbar() {
             aria-expanded={menuOpen}
             aria-controls="site-menu"
             className={`flex shrink-0 items-center gap-1 rounded-lg px-2.5 py-2 text-sm font-medium transition-colors hover:bg-[#1a1a1a] hover:text-white focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-green-500/40 ${
-              menuOpen || inMore ? "bg-[#161616] text-white" : "text-[#c9c9c9]"
+              menuOpen || inMore ? "bg-emerald-400/10 text-emerald-300" : "text-[#c9c9c9]"
             }`}
           >
             More <span aria-hidden="true" className="text-[10px]">{menuOpen ? "▲" : "▼"}</span>
@@ -125,7 +126,7 @@ export default function Navbar() {
                 className="flex items-center gap-2 rounded-full focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-green-500/60 sm:gap-3"
               >
                 {avatarUrl ? (
-                  <img
+                  <Image unoptimized
                     src={avatarUrl}
                     alt={fullName}
                     width={38}
@@ -138,14 +139,14 @@ export default function Navbar() {
                   </div>
                 )}
 
-                <span className="hidden max-w-[120px] truncate text-sm font-semibold text-white hover:text-green-400 xl:block">
+                <span className="hidden max-w-[120px] truncate text-sm font-semibold text-white hover:text-green-400 2xl:block">
                   {fullName}
                 </span>
               </Link>
 
               <button
                 onClick={logout}
-                className="hidden rounded-lg border border-red-500/30 bg-red-500/10 px-4 py-2 text-sm font-semibold text-red-400 transition-colors hover:bg-red-500 hover:text-white focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-red-500/50 lg:inline-block"
+                className="hidden rounded-lg border border-red-500/30 bg-red-500/10 px-4 py-2 text-sm font-semibold text-red-400 transition-colors hover:bg-red-500 hover:text-white focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-red-500/50 xl:inline-block"
               >
                 Logout
               </button>
@@ -165,28 +166,40 @@ export default function Navbar() {
             aria-expanded={menuOpen}
             aria-controls="site-menu"
             aria-label={menuOpen ? "Close menu" : "Open menu"}
-            className="flex h-10 w-10 items-center justify-center rounded-lg border border-[#2a2a2a] text-white hover:bg-[#1a1a1a] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-green-500/40 lg:hidden"
+            className="flex h-10 w-10 items-center justify-center rounded-lg border border-[#2a2a2a] text-white hover:bg-[#1a1a1a] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-green-500/40 xl:hidden"
           >
             <span aria-hidden="true" className="text-lg leading-none">{menuOpen ? "✕" : "☰"}</span>
           </button>
         </div>
       </div>
 
+      {!menuOpen && (
+        <nav aria-label="Shortcuts" className="flex gap-1 overflow-x-auto border-t border-white/5 px-3 py-1 xl:hidden">
+          {navigation.filter(item => item.primary).map(item => (
+            <Link key={item.href} href={item.href} prefetch={false}
+              aria-current={isActive(item.href) ? "page" : undefined}
+              className="shrink-0 rounded-lg px-3 py-2.5 text-sm font-medium text-gray-300 hover:bg-white/5 aria-[current=page]:bg-emerald-400/10 aria-[current=page]:text-emerald-300">
+              {item.label}
+            </Link>
+          ))}
+        </nav>
+      )}
       {menuOpen && (
         <nav id="site-menu" aria-label="All pages" className="max-h-[calc(100vh-4rem)] overflow-y-auto border-t border-[#222] bg-black px-4 pb-4 pt-3 sm:px-5">
           <div className="mx-auto grid max-w-[1600px] gap-x-6 gap-y-4 sm:grid-cols-2 lg:grid-cols-4">
             {NAV_SECTIONS.map((section) => (
               <div key={section}>
-                <p className="px-3 pb-1 text-[11px] font-semibold uppercase tracking-[0.08em] text-[#777]">{section}</p>
+                <p className="px-3 pb-1 text-[11px] font-semibold uppercase tracking-[0.08em] text-gray-400">{section}</p>
                 <ul className="grid grid-cols-2 gap-1 sm:grid-cols-1">
                   {navigation.filter((item) => item.section === section).map((item) => (
                     <li key={item.href}>
                       <Link
+                        prefetch={false}
                         href={item.href}
                         aria-current={isActive(item.href) ? "page" : undefined}
                         onClick={() => setMenuPath(null)}
                         className={`flex items-center gap-2 rounded-lg px-3 py-2 text-sm font-medium hover:bg-[#1a1a1a] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-green-500/40 ${
-                          isActive(item.href) ? "bg-[#161616] text-white" : "text-[#c9c9c9]"
+                          isActive(item.href) ? "bg-emerald-400/10 text-emerald-300" : "text-[#c9c9c9]"
                         }`}
                       >
                         <span aria-hidden="true">{item.icon}</span>
@@ -202,7 +215,7 @@ export default function Navbar() {
             <Link
               href={profileHref}
               onClick={() => setMenuPath(null)}
-              className="mt-3 flex items-center justify-center gap-2 rounded-lg border border-[#222] py-2.5 text-sm font-semibold text-white hover:bg-[#1a1a1a] lg:hidden"
+              className="mt-3 flex items-center justify-center gap-2 rounded-lg border border-[#222] py-2.5 text-sm font-semibold text-white hover:bg-[#1a1a1a] xl:hidden"
             >
               Your profile
             </Link>
@@ -211,7 +224,7 @@ export default function Navbar() {
             <button
               type="button"
               onClick={logout}
-              className="mt-3 w-full rounded-lg border border-red-500/30 bg-red-500/10 py-2.5 text-sm font-semibold text-red-400 hover:bg-red-500 hover:text-white lg:hidden"
+              className="mt-3 w-full rounded-lg border border-red-500/30 bg-red-500/10 py-2.5 text-sm font-semibold text-red-400 hover:bg-red-500 hover:text-white xl:hidden"
             >
               Logout
             </button>

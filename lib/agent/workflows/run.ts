@@ -130,7 +130,7 @@ function addPerformance(g: Gatherer, r: ToolResult<unknown>, period: string) {
       from: `${row.startDate} close ${row.startClose}`,
       to: `${row.endDate} close ${row.endClose}`,
       returnPct: row.returnPct, periodHigh: row.periodHigh, periodLow: row.periodLow,
-      bars: row.bars, observations: row.observations,
+      historySource: row.historySource, trend: row.trend, bars: row.bars, observations: row.observations,
       maxDrawdownPct: row.maxDrawdownPct, peakDate: row.peakDate, troughDate: row.troughDate,
     })),
   });

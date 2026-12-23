@@ -1,3 +1,4 @@
+import { earningsYield } from "@/lib/services/research";
 import { z } from "zod";
 import { getFinancials } from "@/lib/services/financials";
 import { getMarketQuote } from "@/lib/providers/market.provider";
@@ -56,10 +57,10 @@ function hasAnyMetric(metrics: FinancialMetrics): boolean {
   return Object.values(metrics).some((value) => value !== null);
 }
 
-export const financialsTool: ToolDefinition<FinancialsToolArgs, FinancialMetrics> = {
+export const financialsTool: ToolDefinition<FinancialsToolArgs, EnrichedFinancials> = {
   name: "get_financials",
   description:
-    "Key metrics for a stock ticker: market cap (in the stock's own currency), P/E, EPS (TTM), dividend yield, 52-week high/low, P/B, ROE, ROA, ROCE, EV/EBITDA, with a `sources` entry saying where each figure came from. null means unavailable — say so, never zero.",
+    "Key metrics for a stock ticker: market cap (in the stock's own currency), P/E, earningsYieldPct (100 divided by positive P/E), EPS (TTM), dividend yield, 52-week high/low, P/B, ROE, ROA, ROCE, EV/EBITDA, with a `sources` entry saying where each figure came from. null means unavailable — say so, never zero.",
   parameters: {
     type: "object",
     properties: {
@@ -88,6 +89,7 @@ export const financialsTool: ToolDefinition<FinancialsToolArgs, FinancialMetrics
 
 export type EnrichedFinancials = FinancialMetrics & {
   currency: string | null;
+  earningsYieldPct: number | null;
   /** Market cap as the market quotes it (₹ lakh crore / crore, $T / $B) — quote this. */
   marketCapDisplay: string | null;
   /** Where each non-null metric came from, so the answer can cite it. */
@@ -150,7 +152,7 @@ export async function getEnrichedFinancials(symbol: string, deps: EnrichDeps = d
   }
 
   const currency = quote?.currency ?? fundamentals?.currency ?? null;
-  const result: EnrichedFinancials = { ...base, currency, marketCapDisplay: null, sources };
+  const result: EnrichedFinancials = { ...base, currency, marketCapDisplay: null, earningsYieldPct: null, sources };
   // Provider market caps (Finnhub: millions) are never mixed with computed ones.
   result.marketCap = stats.marketCap?.value ?? null;
   if (stats.marketCap) {
@@ -169,5 +171,6 @@ export async function getEnrichedFinancials(symbol: string, deps: EnrichDeps = d
     result.week52Low = range.low;
     sources.week52High = sources.week52Low = "Price history (Yahoo, last 12 months)";
   }
+  result.earningsYieldPct = earningsYield(result.pe);
   return result;
 }

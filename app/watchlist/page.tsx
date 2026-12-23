@@ -49,7 +49,12 @@ function useWatchlistRows(symbols: string[]): RowsState {
     if (!key) return;
     let cancelled = false;
 
+    const controller = new AbortController();
+    let busy = false;
     async function load() {
+      if (busy) return;
+      busy = true;
+      const signal = AbortSignal.any([controller.signal, AbortSignal.timeout(25000)]);
       const all = key.split(",");
       const chunks: string[][] = [];
       for (let i = 0; i < all.length; i += 50) chunks.push(all.slice(i, i + 50));
@@ -57,7 +62,7 @@ function useWatchlistRows(symbols: string[]): RowsState {
       try {
         const results = await Promise.all(
           chunks.map(async (chunk) => {
-            const response = await fetch(`/api/watchlist/rows?symbols=${encodeURIComponent(chunk.join(","))}`);
+            const response = await fetch(`/api/watchlist/rows?symbols=${encodeURIComponent(chunk.join(","))}`, { signal });
             const data = await response.json();
             if (!data?.success) throw new Error(data?.error ?? "failed");
             return data.rows as WatchlistRow[];
@@ -68,6 +73,8 @@ function useWatchlistRows(symbols: string[]): RowsState {
         }
       } catch {
         if (!cancelled) setState((current) => ({ ...current, key, loading: false, failed: true }));
+      } finally {
+        busy = false;
       }
     }
 
@@ -78,6 +85,7 @@ function useWatchlistRows(symbols: string[]): RowsState {
 
     return () => {
       cancelled = true;
+      controller.abort();
       window.clearInterval(timer);
     };
   }, [key]);

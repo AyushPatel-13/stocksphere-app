@@ -67,7 +67,12 @@ export function resolveAsset(
   rawSymbol: string,
   vs: "INR" | "USD" = "INR"
 ): ResolvedAsset | null {
-  const symbol = decodeURIComponent(rawSymbol).trim().toUpperCase();
+  let symbol: string;
+  try {
+    symbol = decodeURIComponent(rawSymbol).trim().toUpperCase();
+  } catch {
+    return null;
+  }
   if (!isValidSymbol(symbol.replace(/^\^/, ""))) return null;
 
   if (type === "index") {
@@ -304,9 +309,9 @@ export function createHistoryLoader(deps: HistoryDeps = DEFAULT_DEPS) {
     return close;
   }
 
-  return async function getHistory(asset: ResolvedAsset, range: HistoryRange): Promise<History | null> {
+  const pending = new Map<string, Promise<History | null>>();
+  async function load(asset: ResolvedAsset, range: HistoryRange, key: string): Promise<History | null> {
     const config = RANGES[range];
-    const key = `${asset.yahoo}|${range}`;
     const hit = cache.get(key);
     if (hit && deps.now() - hit.at < config.ttlMs) return hit.history;
 
@@ -382,6 +387,16 @@ export function createHistoryLoader(deps: HistoryDeps = DEFAULT_DEPS) {
     if (cache.size >= MAX_CACHE) cache.delete(cache.keys().next().value as string);
     cache.set(key, { at: deps.now(), history });
     return history;
+  }
+
+  return function getHistory(asset: ResolvedAsset, range: HistoryRange): Promise<History | null> {
+    // Aliases can share a provider symbol but have different names and units.
+    const key = [asset.type, asset.symbol, asset.yahoo, asset.currency, range].join("|");
+    const active = pending.get(key);
+    if (active) return active;
+    const request = load(asset, range, key).finally(() => pending.delete(key));
+    pending.set(key, request);
+    return request;
   };
 }
 

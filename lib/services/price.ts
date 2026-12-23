@@ -17,6 +17,6 @@ export async function getPrice(
   const quote = await lookup(symbol);
   if (!quote) return null;
   // Not every provider reports a currency; the listing decides it then.
-  const indian = /.(NS|BO|BSE)$/i.test(symbol) || isIndianEquitySymbol(symbol);
+  const indian = /\.(NS|BO|BSE)$/i.test(symbol) || isIndianEquitySymbol(symbol);
   return toStockPrice({ ...quote, currency: quote.currency ?? (indian ? "INR" : "USD") });
 }

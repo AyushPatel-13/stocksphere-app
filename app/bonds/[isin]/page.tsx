@@ -17,7 +17,7 @@ export const metadata: Metadata = {
  */
 export default async function BondPage({ params }: { params: Promise<{ isin: string }> }) {
   const { isin: raw } = await params;
-  const isin = decodeURIComponent(raw).toUpperCase();
+  const isin = raw.toUpperCase();
   if (!isBondIsin(isin)) notFound();
 
   const found = await getBond(isin);

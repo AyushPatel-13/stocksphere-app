@@ -44,7 +44,7 @@ function CommodityView() {
   const search = useSearchParams();
   const router = useRouter();
 
-  const symbol = decodeURIComponent(String(params.symbol ?? "")).toUpperCase();
+  const symbol = String(params.symbol ?? "").toUpperCase();
   const requested = search.get("expiry");
   const known = findCommodity(symbol);
 

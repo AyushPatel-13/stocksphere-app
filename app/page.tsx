@@ -3,14 +3,18 @@
 import Link from "next/link";
 import { useState, useEffect, type ReactNode } from "react";
 import RecentlyViewed from "@/components/Markets/RecentlyViewed";
-import Image from "next/image";
+import dynamic from "next/dynamic";
 import SearchBox from "@/components/Search/SearchBox";
 import HomeStats from "./HomeStats";
 import HomeNews from "@/components/Markets/HomeNews";
 import AgentHome from "@/components/Agent/AgentHome";
 import IndicesBar from "@/components/IndicesBar";
-import PersonalDashboard from "@/components/Dashboard/PersonalDashboard";
+
 import { useSignedIn } from "@/lib/client/useSignedIn";
+
+const PersonalDashboard = dynamic(() => import("@/components/Dashboard/PersonalDashboard"), {
+  loading: () => <p role="status" className="p-8 text-center text-gray-300">Loading your dashboard…</p>,
+});
 
 /**
  * One figure in the US market row: a small label over the provider's price and
@@ -26,10 +30,12 @@ import { useSignedIn } from "@/lib/client/useSignedIn";
  */
 function QuoteCard({
   label,
+  currency = "$",
   symbol,
   quote,
   loading,
 }: {
+  currency?: string;
   label: string;
   symbol: string;
   quote: { price: number; changePercent?: number } | null;
@@ -39,20 +45,21 @@ function QuoteCard({
 
   return (
     <Link
+      prefetch={false}
       href={`/stock/${symbol}`}
-      className="block rounded-2xl border border-[#222] bg-[#111] p-5 transition-colors hover:border-[#2e2e2e] hover:bg-[#141414] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-green-500/40"
+      className="block rounded-2xl border border-[#222] bg-[#111] p-3 sm:p-5 transition-colors hover:border-[#2e2e2e] hover:bg-[#141414] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-green-500/40"
     >
-      <p className="text-[11px] font-semibold uppercase tracking-[0.06em] text-[#777]">
+      <p className="text-[11px] font-semibold uppercase tracking-[0.06em] text-gray-400">
         {label}
         <span className="sr-only"> ({symbol})</span>
       </p>
 
       {loading ? (
         <span className="mt-3 block h-7 w-24 animate-pulse rounded-md bg-[#1b1b1b] motion-reduce:animate-none" />
-      ) : quote ? (
+      ) : quote && Number.isFinite(quote.price) ? (
         <>
-          <p className="mt-2 text-xl font-bold tabular-nums">
-            ${quote.price.toFixed(2)}
+          <p className="mt-2 text-base sm:text-xl font-bold tabular-nums">
+            {currency}{quote.price.toLocaleString(currency === "₹" ? "en-IN" : "en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
           </p>
 
           {typeof changePercent === "number" ? (
@@ -83,7 +90,7 @@ function QuoteCard({
  * number's own minus sign and render red. The figure itself is the provider's.
  *
  * The row is a real link to /stock/[symbol] (the APIs answer bare NSE
- * symbols), so it can open in a new tab, prefetches and reads as a link.
+ * symbols), so it can open in a new tab, and reads as a link.
  */
 function MoveRow({
   symbol,
@@ -98,6 +105,7 @@ function MoveRow({
 }) {
   return (
     <Link
+      prefetch={false}
       href={`/stock/${encodeURIComponent(symbol)}`}
       className="flex items-center justify-between gap-3 rounded-xl bg-[#1a1a1a] p-4 transition-colors hover:bg-[#242424] focus-visible:bg-[#242424] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-green-500/40"
     >
@@ -256,135 +264,56 @@ function VisitorHome() {
    */
   const [moversUnavailable, setMoversUnavailable] = useState(false);
 
-useEffect(() => {
-  fetch("/api/market")
-    .then((res) => res.json())
-    .then((data) =>
-      setMarketData(data)
-    );
+  const [marketUnavailable, setMarketUnavailable] = useState(false);
+  const [attempt, setAttempt] = useState(0);
 
-    fetch("/api/market/movers")
-  .then((res) => res.json())
-  .then((data) => {
-    if (data.success) {
-      setMarketMovers({
-        gainers: data.gainers,
-        losers: data.losers,
-      });
-    } else {
-      // success:false is an answer, not a pending request. Clearing the flag
-      // here is what stops the section from skeleton-loading forever.
-      setMoversUnavailable(true);
+  useEffect(() => {
+    const controller = new AbortController();
+    const timer = setTimeout(() => controller.abort(), 15000);
+    let active = true;
+    async function load(path: string) {
+      const response = await fetch(path, { signal: controller.signal });
+      if (!response.ok) throw new Error("Market request failed");
+      const data = await response.json();
+      if (!data?.success) throw new Error("No market data");
+      return data;
     }
-  })
-  .catch((error) => {
-    console.error(
-      "Market movers fetch error:",
-      error
-    );
-    // The request never completed, so there is no data to show and nothing
-    // more is coming. Say so, rather than leaving the skeleton up.
-    setMoversUnavailable(true);
-  });
+    const quotes = load("/api/market").then(data => {
+      if (!data.us || !Array.isArray(data.india)) throw new Error("Missing quotes");
+      if (active) setMarketData({ ...data, india: data.india.filter((q: {symbol?: string}) => q?.symbol) });
+    }).catch(() => { if (active) setMarketUnavailable(true); });
+    const movers = load("/api/market/movers").then(data => {
+      if (!Array.isArray(data.gainers) || !Array.isArray(data.losers)) throw new Error("Missing movers");
+      if (active) setMarketMovers(data);
+    }).catch(() => { if (active) setMoversUnavailable(true); });
+    void Promise.all([quotes, movers]).finally(() => clearTimeout(timer));
+    return () => {
+      active = false;
+      clearTimeout(timer);
+      controller.abort();
+    };
+  }, [attempt]);
 
-}, []);
   return (
     <main className="min-h-screen bg-black text-white">
-      {/* Navbar */}
-
-      {/* Hero */}
-<section className="px-4 pt-12 pb-6 text-center sm:px-6 sm:pt-16 lg:px-8">
-
-  {/* StockSphere AI. The agent's entry point sits directly under the navbar,
-      at the right: an assistant available whenever it is wanted, rather than a
-      section of the page. It is the same agent the Stock Page opens —
-      components/Agent/AgentHome.tsx renders the shared AgentPanel over the
-      shared useAgentChat hook and the shared POST /api/agent. Home has no
-      selected stock, so no symbol is passed and none is invented: the panel,
-      the hook and the API all already take a null symbol as their neutral
-      mode, and the agent resolves one itself through resolve_symbol when the
-      question names one.
-
-      This row is a sibling of the hero's 1080px container rather than a child
-      of it, and that placement is the point. The pill is meant to sit beside
-      Login, and Login is in the navbar, whose box is max-w-[1600px] with
-      px-4/sm:px-5 — not 1080. Inside the hero's container the row could not
-      reach past 1080, so above ~1144px the pill's right edge stopped well
-      short of the navbar's and it read as part of the hero instead of as the
-      shortcut beside it. As a sibling it can cancel the section's padding
-      (-mx-*) and reproduce the navbar's box exactly, so the two right edges
-      coincide at every width.
-
-      Vertically the -mt pulls the pill up into the section's own top padding
-      so it hangs 16px under the navbar — at 390 that padding is pt-12 and at
-      sm+ it is pt-16, hence -mt-8 against -mt-12 — and the mb then adds back
-      exactly what the shorter pill no longer occupies. The row's block takes
-      the same height it did before, so nothing below it moves: the logo, the
-      headline and every section keep their existing positions. */}
-  <div className="-mx-4 -mt-8 mb-6 sm:-mx-6 sm:-mt-12 sm:mb-8 lg:-mx-8">
-    <div className="mx-auto w-full max-w-[1600px] px-4 sm:px-5">
-      <AgentHome />
-    </div>
-  </div>
-
-  <div className="mx-auto w-full max-w-[1080px]">
-
-    {/* Logo */}
-    <div className="hidden justify-center mb-4 sm:flex">
-      <Image
-        src="/stocksphere-logo.png"
-        alt="StockSphere Logo"
-        width={72}
-        height={72}
-        className="rounded-2xl"
-      />
-    </div>
-
-    {/* Heading */}
-    <h1 className="text-4xl md:text-5xl font-bold tracking-tight">
-  <span className="text-white">Invest. Track. </span>
-  <span className="text-green-500">Understand. Discuss.</span>
-</h1>
-
-    {/* Subtitle */}
-    <p className="mx-auto mt-3 max-w-2xl text-base text-[#888] md:text-lg">
-      Explore stocks, ETFs, crypto, indices and global markets.
-    </p>
-
-    {/* Search: instrument autocomplete across Indian and US stocks, ETFs,
-        indices, crypto and bonds (components/Search/SearchBox.tsx). It
-        replaces a filter over a hardcoded list of 23 stocks. */}
-    <div className="relative mx-auto mt-6 max-w-2xl">
-      <SearchBox variant="hero" />
-    </div>
-
-    {/* Trending */}
-    <div className="mt-5 flex flex-wrap items-center justify-center gap-2 text-sm">
-
-      <span className="mr-1 text-[#777]">
-        Trending
-      </span>
-
-      {[
-        "RELIANCE",
-        "TCS",
-        "AAPL",
-        "NVDA",
-        "TSLA",
-      ].map((item) => (
-        <Link
-          key={item}
-          href={`/stock/${item}`}
-          className="rounded-full border border-[#222] bg-[#111] px-4 py-2 text-[#c9c9c9] transition-colors hover:border-green-500 hover:text-green-500 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-green-500/40"
-        >
-          {item}
-        </Link>
-      ))}
-
-    </div>
-
-  </div>
-</section>
+      <section className="research-hero px-4 py-8 sm:px-6 sm:py-12 lg:px-8">
+        <div className="mx-auto max-w-[1016px]">
+          <div className="mb-5 flex flex-wrap items-center justify-between gap-3">
+            <div>
+              <p className="mb-2 text-xs font-semibold uppercase tracking-[0.18em] text-emerald-300">India &amp; US markets</p>
+              <h1 className="text-3xl font-semibold tracking-tight sm:text-5xl">Market overview</h1>
+            </div>
+            <AgentHome />
+          </div>
+          <SearchBox variant="hero" />
+          <div className="mt-4 flex flex-wrap items-center gap-2 text-sm">
+            <span className="mr-1 text-gray-400">Quick links</span>
+            {["RELIANCE", "TCS", "AAPL", "NVDA", "TSLA"].map(item => (
+              <Link prefetch={false} key={item} href={`/stock/${item}`} className="rounded-lg border border-white/15 bg-white/5 px-3 py-2 font-medium text-gray-200 hover:border-emerald-400 hover:text-emerald-300">{item}</Link>
+            ))}
+          </div>
+        </div>
+      </section>
 
 {/* Market Indices */}
 <IndicesBar />
@@ -396,73 +325,71 @@ useEffect(() => {
 {/* Recently Viewed: live prices, Groww-style row. */}
 <RecentlyViewed className="mt-4" />
 
-{/* Explore */}
-<section className="mt-14">
-  <h2 className="text-[22px] sm:text-[26px] font-bold tracking-tight mb-5">
-    Explore StockSphere
-  </h2>
-
-  <ul className="grid grid-cols-2 gap-3 sm:gap-4 lg:grid-cols-3">
-    {FEATURES.map((feature) => (
-      <li key={feature.href}>
-        <Link
-          href={feature.href}
-          className="block h-full rounded-2xl border border-[#222] bg-[#111] p-4 transition-colors hover:border-green-500/50 hover:bg-[#141414] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-green-500/40 sm:p-5"
-        >
-          <span aria-hidden="true" className="text-xl">{feature.icon}</span>
-          <p className="mt-2 font-bold">{feature.title}</p>
-          <p className="mt-1 text-[13px] text-[#888]">{feature.text}</p>
-        </Link>
-      </li>
-    ))}
-  </ul>
-</section>
-
+{(marketUnavailable || moversUnavailable) && (
+  <div role="status" className="mt-5 flex items-center justify-between gap-4 rounded-xl border border-amber-400/25 bg-amber-400/5 p-4 text-sm text-amber-100">
+    Some market data could not load.
+    <button className="rounded-lg border border-amber-200/40 px-4 py-2" onClick={() => {
+      setMarketUnavailable(false);
+      setMoversUnavailable(false);
+      setAttempt(n => n + 1);
+    }}>Retry</button>
+  </div>
+)}
+{marketData?.india?.length ? (
+  <section className="mt-8">
+    <h2 className="mb-4 text-2xl font-semibold tracking-tight">Indian stocks</h2>
+    <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
+      {marketData.india.map(quote => (
+        <QuoteCard key={quote.symbol} label={quote.symbol.replace(/\.NS$/, "")} symbol={quote.symbol} quote={quote} currency="₹" loading={false} />
+      ))}
+    </div>
+  </section>
+) : null}
 {/* US Markets */}
-<section className="mt-14">
+<section className="mt-9">
   <h2 className="text-[22px] sm:text-[26px] font-bold tracking-tight mb-5">
     US Markets
   </h2>
 
-  <div className="grid grid-cols-2 lg:grid-cols-4 gap-4 sm:gap-6">
+  <div className="grid grid-cols-2 lg:grid-cols-4 gap-3">
 
     <QuoteCard
       label="Apple"
       symbol="AAPL"
       quote={marketData?.us?.apple ?? null}
-      loading={marketData === null}
+      loading={!marketUnavailable && marketData === null}
     />
 
     <QuoteCard
       label="Microsoft"
       symbol="MSFT"
       quote={marketData?.us?.microsoft ?? null}
-      loading={marketData === null}
+      loading={!marketUnavailable && marketData === null}
     />
 
     <QuoteCard
       label="Tesla"
       symbol="TSLA"
       quote={marketData?.us?.tesla ?? null}
-      loading={marketData === null}
+      loading={!marketUnavailable && marketData === null}
     />
 
     <QuoteCard
       label="NVIDIA"
       symbol="NVDA"
       quote={marketData?.us?.nvidia ?? null}
-      loading={marketData === null}
+      loading={!marketUnavailable && marketData === null}
     />
 
   </div>
 </section>
 {/* Market Movers */}
-<section className="mt-14">
+<section className="mt-9">
   <h2 className="text-[22px] sm:text-[26px] font-bold tracking-tight mb-5">
     Market Movers
   </h2>
 
-  <div className="grid grid-cols-1 md:grid-cols-2 gap-4 sm:gap-6">
+  <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
 
     {/* Top Gainers */}
     <div className="rounded-2xl border border-[#222] bg-[#111] p-5 sm:p-6">
@@ -533,12 +460,34 @@ useEffect(() => {
   </div>
 </section>
 {/* Latest News */}
-<section className="mt-14">
+<section className="mt-9">
   <h2 className="text-[22px] sm:text-[26px] font-bold tracking-tight mb-5">
     📰 Latest News
   </h2>
 
   <HomeNews />
+</section>
+
+{/* Explore */}
+<section className="mt-9">
+  <h2 className="text-[22px] sm:text-[26px] font-bold tracking-tight mb-5">
+    Explore StockSphere
+  </h2>
+
+  <ul className="grid grid-cols-2 gap-3 sm:gap-4 lg:grid-cols-3">
+    {FEATURES.map((feature) => (
+      <li key={feature.href}>
+        <Link
+          href={feature.href}
+          className="block h-full rounded-2xl border border-[#222] bg-[#111] p-4 transition-colors hover:border-green-500/50 hover:bg-[#141414] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-green-500/40 sm:p-5"
+        >
+          <span aria-hidden="true" className="text-xl">{feature.icon}</span>
+          <p className="mt-2 font-bold">{feature.title}</p>
+          <p className="mt-1 text-[13px] text-[#888]">{feature.text}</p>
+        </Link>
+      </li>
+    ))}
+  </ul>
 </section>
 
 <HomeStats />
