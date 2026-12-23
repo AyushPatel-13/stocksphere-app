@@ -5,7 +5,7 @@ import { findCommodity } from "@/lib/data/commodities";
 /** The page itself is a client component, so its tab title is set here. */
 export async function generateMetadata({ params }: { params: Promise<{ symbol: string }> }) {
   const { symbol } = await params;
-  const product = findCommodity(decodeURIComponent(symbol));
+  const product = findCommodity(symbol);
   return { title: product ? `${product.name} futures` : "Commodities" };
 }
 

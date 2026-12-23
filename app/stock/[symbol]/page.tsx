@@ -1,3 +1,4 @@
+import { stockRouteSymbol } from "@/lib/validation/symbol";
 import { dailyTrend, earningsYield } from "@/lib/services/research";
 import Link from "next/link";
 import type { ReactNode } from "react";
@@ -306,7 +307,15 @@ export default async function StockPage({
 }: {
   params: Promise<{ symbol: string }>;
 }) {
-  const { symbol } = await params;
+  const symbol = stockRouteSymbol((await params).symbol);
+  if (!symbol) {
+    return (
+      <main className="mx-auto max-w-xl px-6 py-16">
+        <h1 className="mb-3 text-2xl font-bold">Invalid stock symbol</h1>
+        <Link className="text-emerald-300 underline" href="/">Search by company or ticker</Link>
+      </main>
+    );
+  }
   // Independent lookups, fetched together rather than one after another.
   // Reuse the chart history for range and trend calculations.
   const asset = resolveAsset("stock", symbol);

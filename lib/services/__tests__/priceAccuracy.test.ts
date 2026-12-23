@@ -1,3 +1,4 @@
+import { stockRouteSymbol } from "../../validation/symbol";
 import { test } from "node:test";
 import assert from "node:assert/strict";
 
@@ -78,4 +79,17 @@ test("whole responses are rounded by field name, and nothing else is touched", (
   });
   // The input is left as it was.
   assert.equal(body.breadthPercent, 50.98039215686274);
+});
+
+test("route symbols handle escaped tickers and reject invalid paths", () => {
+  assert.equal(stockRouteSymbol("M%26M"), "M&M");
+  assert.equal(stockRouteSymbol("M&M.NS"), "M&M.NS");
+  assert.equal(stockRouteSymbol("bad%25"), null);
+  assert.equal(stockRouteSymbol("%"), null);
+  assert.equal(stockRouteSymbol("A%2FB"), null);
+});
+
+test("a US ticker ending in NS without a dot is not an NSE suffix", async () => {
+  const price = await getPrice("WNS", async symbol => ({ symbol, price: 10, change: 0, changePercent: 0, source: "Yahoo" }));
+  assert.equal(price?.currency, "USD");
 });

@@ -46,3 +46,13 @@ export function isValidSymbol(symbol: string): boolean {
     SYMBOL_PATTERN.test(symbol)
   );
 }
+
+/** App Router can preserve escapes in a path segment. Reject malformed tickers before provider calls. */
+export function stockRouteSymbol(raw: string): string | null {
+  try {
+    const symbol = decodeURIComponent(raw).trim();
+    return isValidSymbol(symbol) ? symbol.toUpperCase() : null;
+  } catch {
+    return null;
+  }
+}
