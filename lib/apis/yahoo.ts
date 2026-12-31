@@ -1,11 +1,12 @@
 import yahooFinance from "yahoo-finance2";
+import { withPromiseDeadline } from "../utils/promiseDeadline";
 
 type YahooRawQuote = Awaited<
   ReturnType<typeof yahooFinance.quote>
 >;
 
 function toQuote(quote: YahooRawQuote) {
-  return {
+  const result = {
     price: quote.regularMarketPrice,
     change: quote.regularMarketChange,
     changePercent:
@@ -20,6 +21,8 @@ function toQuote(quote: YahooRawQuote) {
     previousClose:
       quote.regularMarketPreviousClose,
   };
+  // Preserve optional fields for existing injected clients and fixtures.
+  return { ...result, symbol: quote.symbol, regularMarketTime: quote.regularMarketTime } as typeof result & { symbol?: string; regularMarketTime?: Date };
 }
 
 export type YahooQuote = ReturnType<typeof toQuote>;
@@ -38,9 +41,7 @@ export async function getYahooQuotes(
   if (symbols.length === 0) return {};
 
   try {
-    const quotes = (await yahooFinance.quote(
-      symbols
-    )) as unknown as YahooRawQuote[];
+    const quotes = (await withPromiseDeadline(() => yahooFinance.quote(symbols))) as unknown as YahooRawQuote[];
 
     return Object.fromEntries(
       quotes.map((quote) => [quote.symbol, toQuote(quote)])
@@ -48,7 +49,7 @@ export async function getYahooQuotes(
   } catch (error) {
     console.log(
       "Yahoo Batch Quote Error:",
-      error instanceof Error ? error.message : error
+      error instanceof Error ? error.name : "unknown"
     );
 
     return null;
@@ -60,13 +61,13 @@ export async function getYahooQuote(
 ) {
   try {
     const quote =
-      await yahooFinance.quote(symbol);
+      await withPromiseDeadline(() => yahooFinance.quote(symbol));
 
     return toQuote(quote);
   } catch (error) {
     console.log(
       "Yahoo Quote Error:",
-      error
+      error instanceof Error ? error.name : "unknown"
     );
 
     return null;

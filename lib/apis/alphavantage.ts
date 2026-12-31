@@ -1,4 +1,5 @@
 import { fetchWithDeadline } from "../utils/fetchDeadline";
+import { takeSharedProviderSlot } from "../utils/sharedProviderBudget";
 
 import { createWindowLimiter } from "@/lib/utils/rateLimit";
 
@@ -14,7 +15,7 @@ export const alphaVantageBudget = createWindowLimiter({ limit: 24, windowMs: 24 
 const OVER_BUDGET = { Information: "StockSphere's Alpha Vantage budget for today is used up." } as const;
 
 export async function getStockQuote(symbol: string) {
-  if (!alphaVantageBudget.take()) return OVER_BUDGET;
+  if (!alphaVantageBudget.take() || !(await takeSharedProviderSlot("alpha_vantage"))) return OVER_BUDGET;
 
   try {
     const response = await fetchWithDeadline(
@@ -38,7 +39,7 @@ export async function getStockQuote(symbol: string) {
 }
 
 export async function getCompanyOverview(symbol: string) {
-  if (!alphaVantageBudget.take()) return OVER_BUDGET;
+  if (!alphaVantageBudget.take() || !(await takeSharedProviderSlot("alpha_vantage"))) return OVER_BUDGET;
 
   try {
     const response = await fetchWithDeadline(

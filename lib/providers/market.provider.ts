@@ -1,3 +1,4 @@
+import { providerObservations } from "../utils/providerObservations";
 import { AssetQuote } from "../types/quote";
 import { chartToAssetQuote, yahooFallbackQuote, yahooTickerFor, type ChartQuoteLookup } from "./yahooFallback";
 import { getYahooChartQuote } from "../apis/yahooChart";
@@ -120,7 +121,7 @@ async function getIndianMarketQuote(
  * all quotes are requested through one bulk
  * Upstox request.
  */
-export async function getIndianMarketQuotes(
+async function loadIndianMarketQuotes(
   symbols: string[]
 ): Promise<AssetQuote[]> {
   try {
@@ -201,6 +202,12 @@ export async function getIndianMarketQuotes(
  * The Nifty 50 symbol universe is defined
  * in lib/data/instruments/india.ts.
  */
+export async function getIndianMarketQuotes(symbols: string[]): Promise<AssetQuote[]> {
+  const quotes = await loadIndianMarketQuotes(symbols);
+  if (symbols.length) providerObservations.record("Upstox", quotes.length > 0);
+  return quotes;
+}
+
 export async function getNifty50Quotes(): Promise<
   AssetQuote[]
 > {
@@ -226,7 +233,7 @@ export async function withYahooFill(
   if (missing.length === 0) return upstox.map((q) => ({ ...q, source: q.source ?? "Upstox" }));
 
   // These are NSE symbols by definition, so each is asked for as its .NS listing.
-  const filled = await Promise.all(missing.map((s) => yahooFallbackQuote(`${bareIndianSymbol(s.toUpperCase())}.NS`, lookup)));
+  const filled = await Promise.all(missing.map((s) => providerObservations.observe("Yahoo chart", () => yahooFallbackQuote(`${bareIndianSymbol(s.toUpperCase())}.NS`, lookup))));
   return [
     ...upstox.map((q) => ({ ...q, source: q.source ?? "Upstox" })),
     ...filled.filter((q): q is AssetQuote => q !== null).map((q) => ({ ...q, symbol: bareIndianSymbol(q.symbol) })),
@@ -259,84 +266,40 @@ export async function getMarketQuote(
   // 🇮🇳 INDIA → UPSTOX PRIMARY
   //
   // Unchanged, and deliberately not routed through the injectable lookups
-  // above: the Indian branch resolves through Upstox and answers null rather
-  // than falling back to any global provider.
+  // above: the Indian branch resolves through Upstox, then uses the
+  // equivalent Yahoo listing if Upstox cannot price it.
   if (isIndianSymbol(symbol)) {
-    const upstox = await getIndianMarketQuote(symbol);
+    const upstox = await providerObservations.observe("Upstox", () => getIndianMarketQuote(symbol));
     if (upstox) return { ...upstox, source: "Upstox" };
     // Upstox down or its daily token expired: the same NSE listing from Yahoo.
-    return yahooFallbackQuote(symbol, lookupChart);
+    return providerObservations.observe("Yahoo chart", () => yahooFallbackQuote(symbol, lookupChart));
   }
 
   // 🇺🇸 US / GLOBAL
   // YAHOO CHART → PRIMARY
 
-  try {
-    const primary = chartToAssetQuote(symbol, await lookupChart(yahooTickerFor(symbol)));
-    if (primary) return { ...primary, source: "Yahoo" };
-  } catch (error) {
-    console.error(`Yahoo chart quote error [${symbol}]:`, error instanceof Error ? error.message : "unknown");
-  }
+  const primary = await providerObservations.observe("Yahoo chart", async () =>
+    chartToAssetQuote(symbol, await lookupChart(yahooTickerFor(symbol)))
+  );
+  if (usableQuote(primary)) return { ...primary, source: "Yahoo" };
 
-  // TWELVE DATA → BACKUP
+  const twelve = await providerObservations.observe("Twelve Data", async () => {
+    const raw = await lookupTwelve(symbol);
+    const quote = raw?.close ? fromTwelveData(raw) : null;
+    return usableQuote(quote) ? quote : null;
+  });
+  if (twelve) return { ...twelve, source: "Twelve Data" };
 
-  try {
-    const twelve =
-      await lookupTwelve(symbol);
+  const alpha = await providerObservations.observe("Alpha Vantage", async () => {
+    const quote = fromAlphaVantage(await lookupAlpha(symbol));
+    return usableQuote(quote) ? quote : null;
+  });
+  if (alpha) return { ...alpha, source: "Alpha Vantage" };
 
-    if (twelve?.close) {
-      const quote = fromTwelveData(twelve);
-      if (usableQuote(quote)) return { ...quote, source: "Twelve Data" };
-    }
-  } catch (error) {
-    console.error(
-      `Twelve Data quote error [${symbol}]:`,
-      error
-    );
-  }
-
-  // ALPHA VANTAGE → BACKUP
-
-  try {
-    const alpha =
-      await lookupAlpha(symbol);
-
-    // No "is Global Quote present?" test here any more. That check was the bug:
-    // a symbol Alpha Vantage cannot resolve still comes back as
-    // {"Global Quote": {}}, and an empty object is truthy — so the guard passed
-    // and fromAlphaVantage() was handed nothing to normalize. The adapter now
-    // answers null for a response with no price, which is the only test that
-    // actually distinguishes "a quote" from "an envelope".
-    const quote =
-      fromAlphaVantage(alpha);
-
-    if (usableQuote(quote)) {
-      return { ...quote, source: "Alpha Vantage" };
-    }
-  } catch (error) {
-    console.error(
-      `Alpha Vantage quote error [${symbol}]:`,
-      error
-    );
-  }
-
-  // YAHOO → LAST RESORT
-
-  try {
-    const yahoo =
-      await lookupYahoo(symbol);
-
-    if (yahoo?.price) {
-      const quote = fromYahoo(yahoo);
-      if (usableQuote(quote)) return { ...quote, source: "Yahoo" };
-    }
-  } catch (error) {
-    console.error(
-      `Yahoo quote error [${symbol}]:`,
-      error
-    );
-  }
-
-  // The chart endpoint was already asked first; nobody else could price it.
-  return null;
+  const yahoo = await providerObservations.observe("Yahoo quote", async () => {
+    const raw = await lookupYahoo(symbol);
+    const quote = raw?.price ? fromYahoo(raw) : null;
+    return usableQuote(quote) ? quote : null;
+  });
+  return yahoo ? { ...yahoo, source: "Yahoo" } : null;
 }

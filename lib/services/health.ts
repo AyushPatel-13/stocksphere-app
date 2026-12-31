@@ -14,7 +14,7 @@ export type Health = {
 
 const MESSAGES: Record<UpstoxHealth, string> = {
   ok: "Upstox accepts the access token.",
-  expired: "Upstox rejected the access token — it has probably expired (standard Upstox tokens expire daily). Indian prices, IPOs and commodities are unavailable until UPSTOX_ACCESS_TOKEN is renewed.",
+  expired: "Upstox rejected the access token — it has probably expired (standard Upstox tokens expire daily). Upstox data is unavailable until the token is renewed; Indian equity quotes may use the Yahoo fallback.",
   not_configured: "UPSTOX_ACCESS_TOKEN is not set on this server.",
   unreachable: "Upstox didn't answer, so the token couldn't be checked.",
 };

@@ -271,7 +271,7 @@ test("a real price tool result reaches the model through the tool loop", async (
     const price = result.toolCalls.find((entry) => entry.tool === "get_price");
     assert.equal(price?.ok, true, "the price tool returned real data");
     assert.ok(toolResultsSeen(calls[2]).includes("150.2"), "the price reached the model");
-    assert.ok(result.sources.includes("StockSphere Market Quote Service"));
+    assert.ok(result.sources.includes("Twelve Data"), "the actual provider is attributed");
   } finally {
     globalThis.fetch = realFetch;
   }

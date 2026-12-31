@@ -8,7 +8,11 @@ import SearchBox from "@/components/Search/SearchBox";
 import HomeStats from "./HomeStats";
 import HomeNews from "@/components/Markets/HomeNews";
 import AgentHome from "@/components/Agent/AgentHome";
-import IndicesBar from "@/components/IndicesBar";
+import IndicesBar, { formatExchangeTime } from "@/components/IndicesBar";
+import { quoteFreshness, FRESHNESS_LABELS } from "@/lib/markets/quoteFreshness";
+import type { SessionCalendar } from "@/lib/markets/session";
+import type { AssetQuote } from "@/lib/types/quote";
+import { useMarketCalendar } from "@/lib/client/useMarketCalendar";
 
 import { useSignedIn } from "@/lib/client/useSignedIn";
 
@@ -34,14 +38,23 @@ function QuoteCard({
   symbol,
   quote,
   loading,
+  now,
+  calendar,
 }: {
   currency?: string;
   label: string;
   symbol: string;
-  quote: { price: number; changePercent?: number } | null;
+  quote: AssetQuote | null;
   loading: boolean;
+  now: number | null;
+  calendar: SessionCalendar;
 }) {
   const changePercent = quote?.changePercent;
+  const market = currency === "₹" ? "IN" : "US";
+  // Alpha Vantage only reports a trading date, not an intraday timestamp.
+  const timestamp = quote?.source === "Alpha Vantage" ? undefined : quote?.lastUpdated;
+  const freshness = now === null ? "unknown" : quoteFreshness(timestamp, market, now, calendar);
+  const asOf = formatExchangeTime(timestamp, market);
 
   return (
     <Link
@@ -72,6 +85,12 @@ function QuoteCard({
               {changePercent.toFixed(2)}%
             </p>
           ) : null}
+          <p className={`mt-2 text-xs ${freshness === "may_be_stale" ? "text-amber-300" : "text-gray-400"}`}>
+            {FRESHNESS_LABELS[freshness]}
+          </p>
+          <p className="mt-1 text-xs text-gray-400">
+            {quote.source ?? "Source unknown"}{asOf ? ` · ${asOf} ${market === "IN" ? "IST" : "ET"}` : ""}
+          </p>
         </>
       ) : (
         <p className="mt-3 text-[13px] font-medium text-[#8a8a8a]">
@@ -208,38 +227,17 @@ function MemberHome() {
 }
 
 function VisitorHome() {
-  const [marketData, setMarketData] =
-  useState<{
+  const [marketData, setMarketData] = useState<{
     success: boolean;
-    us: {
-      apple: {
-        price: number;
-        change?: number;
-        changePercent?: number;
-      } | null;
-      microsoft: {
-        price: number;
-        change?: number;
-        changePercent?: number;
-      } | null;
-      tesla: {
-        price: number;
-        change?: number;
-        changePercent?: number;
-      } | null;
-      nvidia: {
-        price: number;
-        change?: number;
-        changePercent?: number;
-      } | null;
-    };
-    india: {
-      symbol: string;
-      price: number;
-      change?: number;
-      changePercent?: number;
-    }[];
+    us: Record<"apple" | "microsoft" | "tesla" | "nvidia", AssetQuote | null>;
+    india: AssetQuote[];
   } | null>(null);
+  const calendar = useMarketCalendar();
+  const [now, setNow] = useState<number | null>(null);
+  useEffect(() => {
+    const timer = setInterval(() => setNow(Date.now()), 60_000);
+    return () => clearInterval(timer);
+  }, []);
 
   const [marketMovers, setMarketMovers] = useState<{
   gainers: {
@@ -280,7 +278,10 @@ function VisitorHome() {
     }
     const quotes = load("/api/market").then(data => {
       if (!data.us || !Array.isArray(data.india)) throw new Error("Missing quotes");
-      if (active) setMarketData({ ...data, india: data.india.filter((q: {symbol?: string}) => q?.symbol) });
+      if (active) {
+        setMarketData({ ...data, india: data.india.filter((q: {symbol?: string}) => q?.symbol) });
+        setNow(Date.now());
+      }
     }).catch(() => { if (active) setMarketUnavailable(true); });
     const movers = load("/api/market/movers").then(data => {
       if (!Array.isArray(data.gainers) || !Array.isArray(data.losers)) throw new Error("Missing movers");
@@ -340,7 +341,7 @@ function VisitorHome() {
     <h2 className="mb-4 text-2xl font-semibold tracking-tight">Indian stocks</h2>
     <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
       {marketData.india.map(quote => (
-        <QuoteCard key={quote.symbol} label={quote.symbol.replace(/\.NS$/, "")} symbol={quote.symbol} quote={quote} currency="₹" loading={false} />
+        <QuoteCard key={quote.symbol} label={quote.symbol.replace(/\.NS$/, "")} symbol={quote.symbol} quote={quote} currency="₹" loading={false} now={now} calendar={calendar} />
       ))}
     </div>
   </section>
@@ -358,6 +359,8 @@ function VisitorHome() {
       symbol="AAPL"
       quote={marketData?.us?.apple ?? null}
       loading={!marketUnavailable && marketData === null}
+      now={now}
+      calendar={calendar}
     />
 
     <QuoteCard
@@ -365,6 +368,8 @@ function VisitorHome() {
       symbol="MSFT"
       quote={marketData?.us?.microsoft ?? null}
       loading={!marketUnavailable && marketData === null}
+      now={now}
+      calendar={calendar}
     />
 
     <QuoteCard
@@ -372,6 +377,8 @@ function VisitorHome() {
       symbol="TSLA"
       quote={marketData?.us?.tesla ?? null}
       loading={!marketUnavailable && marketData === null}
+      now={now}
+      calendar={calendar}
     />
 
     <QuoteCard
@@ -379,6 +386,8 @@ function VisitorHome() {
       symbol="NVDA"
       quote={marketData?.us?.nvidia ?? null}
       loading={!marketUnavailable && marketData === null}
+      now={now}
+      calendar={calendar}
     />
 
   </div>
