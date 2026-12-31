@@ -65,3 +65,15 @@ test("the F&O ban line names the member's banned stocks and the trade date, and 
   assert.deepEqual(buildBriefing({ ...empty, foBan: { tradeDate: "2026-10-26", symbols: [] } }, money), []);
   assert.deepEqual(buildBriefing({ ...empty, foBan: null }, money), []);
 });
+
+test("partial coverage qualifies the direction and the leaders in the briefing", () => {
+  const lines = buildBriefing({
+    ...empty,
+    breadth: { universe: "NIFTY 50", advancing: 2, declining: 0, unchanged: 1, expectedStocks: 51 },
+    topGainer: { symbol: "TCS", changePercent: 2 },
+  }, money);
+  assert.deepEqual(lines, [
+    "Among 3 of 51 tracked NIFTY 50 stocks reporting changes, breadth was broadly up: 2 advancing, 0 declining. Coverage is incomplete.",
+    "Among stocks reporting changes, TCS led (+2.00%).",
+  ]);
+});

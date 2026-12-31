@@ -36,7 +36,11 @@ export type MarketDirection = "BULLISH" | "BEARISH" | "NEUTRAL";
 
 export interface MarketMoversSummary {
   universe: typeof MARKET_MOVERS_UNIVERSE;
+  /** Number of quote rows returned; a price alone is not a direction. */
   totalStocks: number;
+  expectedStocks: number;
+  reportedStocks: number;
+  unknownChanges: number;
   advancing: number;
   declining: number;
   unchanged: number;
@@ -68,14 +72,20 @@ export function summariseMarketMovers(
     ? Math.max(0, Math.floor(moversPerSide))
     : HOME_MOVERS_PER_SIDE;
 
-  const advancing = quotes.filter((quote) => (quote.changePercent ?? 0) > 0);
-  const declining = quotes.filter((quote) => (quote.changePercent ?? 0) < 0);
-  const unchanged = quotes.filter((quote) => (quote.changePercent ?? 0) === 0);
+  // A missing or non-finite change is unknown, not a flat trading session.
+  const reported = quotes.filter(
+    (quote): quote is AssetQuote & { changePercent: number } =>
+      typeof quote.changePercent === "number" && Number.isFinite(quote.changePercent)
+  );
+  const advancing = reported.filter((quote) => quote.changePercent > 0);
+  const declining = reported.filter((quote) => quote.changePercent < 0);
+  const unchanged = reported.filter((quote) => quote.changePercent === 0);
 
   const totalStocks = quotes.length;
+  const reportedStocks = reported.length;
 
   const breadthPercent =
-    totalStocks > 0 ? (advancing.length / totalStocks) * 100 : 0;
+    reportedStocks > 0 ? (advancing.length / reportedStocks) * 100 : 0;
 
   let direction: MarketDirection;
 
@@ -98,6 +108,9 @@ export function summariseMarketMovers(
   return {
     universe: MARKET_MOVERS_UNIVERSE,
     totalStocks,
+    expectedStocks: NIFTY_50_SYMBOLS.length,
+    reportedStocks,
+    unknownChanges: totalStocks - reportedStocks,
     advancing: advancing.length,
     declining: declining.length,
     unchanged: unchanged.length,
@@ -140,5 +153,10 @@ export async function loadMarketMovers(
   // The depth is asked for here rather than trimmed by the caller afterwards:
   // summarising at the panel's three and slicing to five returns three, which
   // is exactly how a "top 5 stocks today" would have quietly become a top 3.
-  return summariseMarketMovers(quotes, moversPerSide);
+  const summary = summariseMarketMovers(quotes, moversPerSide);
+  // Prices can arrive without a usable percentage change. In that case the
+  // market direction is unavailable, not neutral.
+  return summary.reportedStocks === 0 && NIFTY_50_SYMBOLS.length > 0
+    ? null
+    : summary;
 }

@@ -10,6 +10,8 @@ import HomeNews from "@/components/Markets/HomeNews";
 import AgentHome from "@/components/Agent/AgentHome";
 import IndicesBar from "@/components/IndicesBar";
 import QuoteFreshness from "@/components/Markets/QuoteFreshness";
+import MarketBreadth from "@/components/Markets/MarketBreadth";
+import type { MarketMoversSummary } from "@/lib/services/marketMovers";
 import type { AssetQuote } from "@/lib/types/quote";
 
 import { useSignedIn } from "@/lib/client/useSignedIn";
@@ -218,18 +220,7 @@ function VisitorHome() {
     india: AssetQuote[];
   } | null>(null);
 
-  const [marketMovers, setMarketMovers] = useState<{
-  gainers: {
-    symbol: string;
-    price: number;
-    changePercent?: number;
-  }[];
-  losers: {
-    symbol: string;
-    price: number;
-    changePercent?: number;
-  }[];
-} | null>(null);
+  const [marketMovers, setMarketMovers] = useState<MarketMoversSummary | null>(null);
 
   /**
    * Set when the movers request failed, or answered success:false.
@@ -368,6 +359,8 @@ function VisitorHome() {
     Market Movers
   </h2>
 
+  {!moversUnavailable && marketMovers && <MarketBreadth summary={marketMovers} />}
+
   <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
 
     {/* Top Gainers */}
@@ -398,7 +391,7 @@ function VisitorHome() {
         </div>
       ) : (
         <EmptyNote>
-          No advancing Nifty 50 stocks right now.
+          No advancing stocks among the available Nifty 50 changes.
         </EmptyNote>
       )}
     </div>
@@ -431,7 +424,7 @@ function VisitorHome() {
         </div>
       ) : (
         <EmptyNote>
-          No declining Nifty 50 stocks right now.
+          No declining stocks among the available Nifty 50 changes.
         </EmptyNote>
       )}
     </div>

@@ -32,6 +32,9 @@ type MoversSuccess = {
   success: true;
   universe: string;
   totalStocks: number;
+  expectedStocks: number;
+  reportedStocks: number;
+  unknownChanges: number;
   advancing: number;
   declining: number;
   unchanged: number;
@@ -189,7 +192,7 @@ function assertSafeFailure(json: unknown, raw: string): void {
   );
 }
 
-test("success: 200 with the movers payload, unchanged in shape", async () => {
+test("success: 200 with the movers payload and explicit coverage", async () => {
   const restore = installFetch(
     searchThen(() => jsonResponse(bulkQuotesBody()))
   );
@@ -202,23 +205,28 @@ test("success: 200 with the movers payload, unchanged in shape", async () => {
     assert.equal(response.status, 200);
     assert.equal(json.success, true);
 
-    // The successful response shape is the contract the Home page reads:
-    // these ten fields, none added, none removed.
+    // The successful response retains the existing fields plus coverage.
     assert.deepEqual(Object.keys(json).sort(), [
       "advancing",
       "breadthPercent",
       "declining",
       "direction",
+      "expectedStocks",
       "gainers",
       "losers",
+      "reportedStocks",
       "success",
       "totalStocks",
       "unchanged",
       "universe",
+      "unknownChanges",
     ]);
 
     assert.equal(json.universe, "NIFTY_50");
     assert.equal(json.totalStocks, NIFTY_50_SYMBOLS.length);
+    assert.equal(json.expectedStocks, NIFTY_50_SYMBOLS.length);
+    assert.equal(json.reportedStocks, NIFTY_50_SYMBOLS.length);
+    assert.equal(json.unknownChanges, 0);
     assert.equal(json.advancing, ADVANCERS);
     assert.equal(json.declining, DECLINERS);
     assert.equal(
@@ -365,6 +373,8 @@ test("partial data is not a failure: one symbol short still answers 200", async 
     assert.equal(response.status, 200);
     assert.equal(json.success, true);
     assert.equal(json.totalStocks, NIFTY_50_SYMBOLS.length - 1);
+    assert.equal(json.expectedStocks, NIFTY_50_SYMBOLS.length);
+    assert.equal(json.reportedStocks, NIFTY_50_SYMBOLS.length - 1);
     assert.equal(
       json.advancing + json.declining + json.unchanged,
       NIFTY_50_SYMBOLS.length - 1
@@ -389,5 +399,13 @@ test("unexpected exception: a throwing provider is a 500, never 200", async () =
 
   assert.equal(response.status, 500);
   assert.notEqual(response.status, 200);
+  assertSafeFailure(json, JSON.stringify(json));
+});
+
+test("price-only quotes are unavailable for market movers, never flat", async () => {
+  const GET = await loadGet();
+  const response = await GET(undefined, undefined, async () => [{ symbol: "TCS", price: 100 }]);
+  assert.equal(response.status, 503);
+  const json = await response.json();
   assertSafeFailure(json, JSON.stringify(json));
 });

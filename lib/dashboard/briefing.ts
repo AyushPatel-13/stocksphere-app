@@ -9,6 +9,7 @@ export type Breadth = {
   advancing: number;
   declining: number;
   unchanged: number;
+  expectedStocks?: number;
 };
 
 export type SymbolMove = { symbol: string; changePercent: number | null };
@@ -39,7 +40,10 @@ export function buildBriefing(input: BriefingInput, formatMoney: (amount: number
   const lines: string[] = [];
 
   const { breadth } = input;
-  if (breadth && breadth.advancing + breadth.declining + breadth.unchanged > 0) {
+  const reported = breadth ? breadth.advancing + breadth.declining + breadth.unchanged : 0;
+  const expected = breadth?.expectedStocks;
+  const partial = typeof expected === "number" && expected > reported && reported > 0;
+  if (breadth && reported > 0) {
     const mood =
       breadth.advancing > breadth.declining * 1.5
         ? "broadly up"
@@ -47,14 +51,16 @@ export function buildBriefing(input: BriefingInput, formatMoney: (amount: number
           ? "broadly down"
           : "mixed";
     lines.push(
-      `${breadth.universe} was ${mood} in the latest session: ${breadth.advancing} advancing, ${breadth.declining} declining.`
+      partial
+        ? `Among ${reported} of ${expected} tracked ${breadth.universe} stocks reporting changes, breadth was ${mood}: ${breadth.advancing} advancing, ${breadth.declining} declining. Coverage is incomplete.`
+        : `${breadth.universe} was ${mood} in the latest session: ${breadth.advancing} advancing, ${breadth.declining} declining.`
     );
   }
 
   const movers: string[] = [];
   if (input.topGainer?.changePercent != null) movers.push(`${input.topGainer.symbol} led (${pct(input.topGainer.changePercent)})`);
   if (input.topLoser?.changePercent != null) movers.push(`${input.topLoser.symbol} lagged (${pct(input.topLoser.changePercent)})`);
-  if (movers.length) lines.push(`${movers.join(" and ")}.`);
+  if (movers.length) lines.push(`${partial ? "Among stocks reporting changes, " : ""}${movers.join(" and ")}.`);
 
   const priced = input.watchlist.filter((s): s is { symbol: string; changePercent: number } => s.changePercent !== null);
   if (priced.length) {
