@@ -1,3 +1,5 @@
+import { fetchWithDeadline } from "../utils/fetchDeadline";
+
 /**
  * One gate in front of every Upstox request, so a rate limit is respected by
  * the whole server instead of being hit again by each caller.
@@ -39,7 +41,7 @@ export async function upstoxFetch(input: string, init?: RequestInit): Promise<Re
   if (upstoxCoolingDown()) {
     return new Response(COOLING_BODY, { status: 429, headers: { "Content-Type": "application/json" } });
   }
-  const response = await fetch(input, init);
+  const response = await fetchWithDeadline(input, init);
   noteUpstoxStatus(response.status);
   return response;
 }

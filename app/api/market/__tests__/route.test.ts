@@ -538,3 +538,21 @@ test("the market-wide payload is still 200 with the same shape", async () => {
     assert.equal(json.us.apple.price, 331.51);
   });
 });
+
+test("market overview fills missing Indian quotes from the same NSE listings", async () => {
+  const asked: string[] = [];
+  await withoutNetwork(async () => {
+    const response = await GET(requestFor(), undefined, async () => null, {
+      ...lookups({}),
+      chart: async (symbol) => {
+        asked.push(symbol);
+        return { price: 100, change: 1, changePercent: 1, open: 99, high: 100, low: 98, previousClose: 99, currency: "INR", marketTime: null };
+      },
+    });
+    const data = await response.json();
+    assert.equal(response.status, 200);
+    assert.equal(data.india.length, 4);
+    assert.deepEqual(asked.sort(), ["HDFCBANK.NS", "INFY.NS", "RELIANCE.NS", "TCS.NS"]);
+    assert.ok(data.india.every((quote: AssetQuote) => quote.source?.includes("fallback") && quote.currency === "INR"));
+  });
+});

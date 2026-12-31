@@ -31,7 +31,7 @@ export function yahooTickerFor(symbol: string): string {
 
 /** A chart quote as an AssetQuote, or null when it carries no usable price. */
 export function chartToAssetQuote(symbol: string, chart: ChartQuote | null): AssetQuote | null {
-  if (!chart || typeof chart.price !== "number" || !(chart.price > 0)) return null;
+  if (!chart || typeof chart.price !== "number" || !Number.isFinite(chart.price) || !(chart.price > 0)) return null;
   const quote: AssetQuote = {
     symbol: symbol.toUpperCase(),
     price: chart.price,
