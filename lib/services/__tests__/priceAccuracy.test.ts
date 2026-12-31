@@ -93,3 +93,9 @@ test("a US ticker ending in NS without a dot is not an NSE suffix", async () => 
   const price = await getPrice("WNS", async symbol => ({ symbol, price: 10, change: 0, changePercent: 0, source: "Yahoo" }));
   assert.equal(price?.currency, "USD");
 });
+
+test("stock price preserves the actual provider and market time", async () => {
+  const price = await getPrice("TCS", async symbol => ({ symbol, price: 100, currency: "INR", source: "Yahoo (fallback, may be delayed)", lastUpdated: "2026-12-31T10:00:00Z" }));
+  assert.equal(price?.source, "Yahoo (fallback, may be delayed)");
+  assert.equal(price?.lastUpdated, "2026-12-31T10:00:00Z");
+});

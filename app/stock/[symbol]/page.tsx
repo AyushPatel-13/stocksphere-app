@@ -10,6 +10,7 @@ import StockTheses from "@/components/Theses/StockTheses";
 import StockEvents from "@/app/StockEvents";
 import Image from "next/image";
 import { safeUrl } from "@/lib/services/marketNews";
+import QuoteFreshness from "@/components/Markets/QuoteFreshness";
 import PriceChart from "@/components/Charts/PriceChart";
 import TradePanel from "@/components/Stock/TradePanel";
 import { exchangeLabel } from "@/lib/paper/ticket";
@@ -491,6 +492,7 @@ export default async function StockPage({
                     ) : null}
                   </p>
                 ) : null}
+                <QuoteFreshness source={quote?.source} timestamp={quote?.lastUpdated} market={quote?.currency === "INR" ? "IN" : "US"} />
               </>
             ) : (
               <p className="sp-price-missing">

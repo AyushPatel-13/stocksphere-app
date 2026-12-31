@@ -4,6 +4,7 @@ import Link from "next/link";
 import { useParams, useRouter, useSearchParams } from "next/navigation";
 import { Suspense, useEffect, useState } from "react";
 
+import QuoteFreshness from "@/components/Markets/QuoteFreshness";
 import PriceChart from "@/components/Charts/PriceChart";
 import StockBoard from "@/components/Community/StockBoard";
 import { StockAvatar } from "@/components/Markets/StockBits";
@@ -42,6 +43,8 @@ type DayStats = {
   low: number | null;
   fiftyTwoWeekHigh: number | null;
   fiftyTwoWeekLow: number | null;
+  source?: string;
+  marketTime?: string | null;
 };
 
 function useDayStats(type: string, symbol: string, vs: string) {
@@ -59,7 +62,8 @@ function useDayStats(type: string, symbol: string, vs: string) {
           setStats(null);
           return;
         }
-        const candles: { o: number | null; h: number | null; l: number | null; c: number }[] = data.candles;
+        const candles: { t: number; o: number | null; h: number | null; l: number | null; c: number }[] = data.candles;
+        const lastBar = candles.at(-1)?.t;
         const highs = candles.map((c) => c.h ?? c.c);
         const lows = candles.map((c) => c.l ?? c.c);
         setStats({
@@ -73,6 +77,8 @@ function useDayStats(type: string, symbol: string, vs: string) {
           low: lows.length ? Math.min(...lows) : null,
           fiftyTwoWeekHigh: data.fiftyTwoWeekHigh,
           fiftyTwoWeekLow: data.fiftyTwoWeekLow,
+          source: data.source === "Upstox" ? "Upstox" : data.source === "Yahoo" ? "Yahoo" : undefined,
+          marketTime: typeof lastBar === "number" && Number.isFinite(new Date(lastBar).getTime()) ? new Date(lastBar).toISOString() : null,
         });
       })
       .catch(() => {
@@ -173,6 +179,7 @@ function AssetView() {
 
       <PriceChart key={`${type}-${symbol}-${vs}`} type={type} symbol={symbol} vs={vs} />
 
+      {stats && <QuoteFreshness source={stats.source ? `${stats.source} · chart data` : undefined} timestamp={stats.marketTime} history />}
       <Performance stats={stats} />
 
       {(type === "index" || type === "etf") && (
@@ -187,7 +194,7 @@ function AssetView() {
       {type !== "bond" && <StockBoard symbol={symbol} label={stats?.name ?? symbol} />}
 
       <p className="mt-8 text-[11px] text-[#666]">
-        Market data from Yahoo Finance; may be delayed. For information only — not investment advice.
+        Market data may be delayed. For information only — not investment advice.
       </p>
     </>
   );

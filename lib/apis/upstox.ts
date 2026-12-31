@@ -28,12 +28,7 @@ export async function getUpstoxQuotes(
     );
 
     if (!response.ok) {
-      const errorText = await response.text();
-
-      console.error(
-        `Upstox API Error ${response.status}:`,
-        errorText
-      );
+      console.error(`Upstox full quote HTTP ${response.status}`);
 
       return null;
     }
@@ -42,7 +37,7 @@ export async function getUpstoxQuotes(
 
     return data;
   } catch (error) {
-    console.error("Upstox Request Error:", error);
+    console.error("Upstox full quote error:", error instanceof Error ? error.name : "unknown");
 
     return null;
   }
@@ -65,14 +60,15 @@ const searchQueue: (() => void)[] = [];
 
 async function withSearchSlot<T>(task: () => Promise<T>): Promise<T> {
   if (activeSearches >= SEARCH_CONCURRENCY) {
+    // A released slot is handed directly to the next waiter.
     await new Promise<void>((resolve) => searchQueue.push(resolve));
-  }
-  activeSearches++;
+  } else activeSearches++;
   try {
     return await task();
   } finally {
-    activeSearches--;
-    searchQueue.shift()?.();
+    const next = searchQueue.shift();
+    if (next) next();
+    else activeSearches--;
   }
 }
 
@@ -96,7 +92,13 @@ export async function searchUpstoxEquity(symbol: string): Promise<EquityInstrume
   }
 
   const value = await pending;
-  if (value) instrumentCache.set(key, { at: Date.now(), value });
+  if (value) {
+    if (instrumentCache.size >= 4096 && !instrumentCache.has(key)) {
+      const oldest = instrumentCache.keys().next().value;
+      if (oldest !== undefined) instrumentCache.delete(oldest);
+    }
+    instrumentCache.set(key, { at: Date.now(), value });
+  }
   return value;
 }
 
@@ -132,12 +134,7 @@ async function searchUpstoxEquityUncached(
     );
 
     if (!response.ok) {
-      const errorText = await response.text();
-
-      console.error(
-        `Upstox Instrument Search Error ${response.status}:`,
-        errorText
-      );
+      console.error(`Upstox instrument search HTTP ${response.status}`);
 
       return null;
     }
@@ -160,8 +157,8 @@ async function searchUpstoxEquityUncached(
     return instrument ?? null;
   } catch (error) {
     console.error(
-      `Upstox Instrument Search Error [${symbol}]:`,
-      error
+      `Upstox instrument search failed [${symbol}]:`,
+      error instanceof Error ? error.name : "unknown"
     );
 
     return null;

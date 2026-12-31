@@ -1,3 +1,6 @@
+import { getNseEquityMaster } from "../apis/nseEquityMaster";
+import { withPromiseDeadline } from "../utils/promiseDeadline";
+import { loadIndianQuoteBatch } from "./indianQuoteBatch";
 import { providerObservations } from "../utils/providerObservations";
 import { AssetQuote } from "../types/quote";
 import { chartToAssetQuote, yahooFallbackQuote, yahooTickerFor, type ChartQuoteLookup } from "./yahooFallback";
@@ -103,7 +106,7 @@ async function getIndianMarketQuote(
     }
 
     const quote = fromUpstox(data, instrument.instrument_key);
-    return usableQuote(quote) ? quote : null;
+    return usableQuote(quote) ? { ...quote, symbol: cleanSymbol } : null;
   } catch (error) {
     console.error(
       `Upstox quote error [${symbol}]:`,
@@ -121,79 +124,22 @@ async function getIndianMarketQuote(
  * all quotes are requested through one bulk
  * Upstox request.
  */
-async function loadIndianMarketQuotes(
-  symbols: string[]
-): Promise<AssetQuote[]> {
-  try {
-    const cleanSymbols =
-      symbols.map(
-        normalizeIndianSymbol
-      );
-
-    const instruments =
-      await Promise.all(
-        cleanSymbols.map(
-          (symbol) =>
-            searchUpstoxEquity(symbol)
-        )
-      );
-
-    const instrumentKeys =
-      instruments
-        .map(
-          (instrument) =>
-            instrument?.instrument_key
-        )
-        .filter(
-          (
-            key
-          ): key is string =>
-            key !== undefined
-        );
-
-    if (
-      instrumentKeys.length === 0
-    ) {
-      return [];
-    }
-
-    const data =
-      await getUpstoxQuotes(
-        instrumentKeys
-      );
-
-    if (!data) {
-      return [];
-    }
-
-    return instrumentKeys
-      .map((instrumentKey) => {
-        try {
-          const quote = fromUpstox(data, instrumentKey);
-          return usableQuote(quote) ? quote : null;
-        } catch (error) {
-          console.error(
-            `Failed to normalize ${instrumentKey}:`,
-            error
-          );
-
-          return null;
-        }
-      })
-      .filter(
-        (
-          quote
-        ): quote is AssetQuote =>
-          quote !== null
-      );
-  } catch (error) {
-    console.error(
-      "Upstox bulk quote error:",
-      error
-    );
-
-    return [];
-  }
+// For large baskets use the NSE master instead of fifty instrument searches.
+// One bounded, shared attempt per five minutes after a failure. If unavailable,
+// the established exact Upstox search path still works.
+let masterPending: Promise<Awaited<ReturnType<typeof getNseEquityMaster>>> | null = null;
+let masterRetryAt = 0;
+async function loadMaster() {
+  if (Date.now() < masterRetryAt) return null;
+  masterPending ??= withPromiseDeadline(() => getNseEquityMaster(), 3_000)
+    .catch(() => null)
+    .then(value => { if (!value) masterRetryAt = Date.now() + 300_000; return value; })
+    .finally(() => { masterPending = null; });
+  return masterPending;
+}
+async function loadIndianMarketQuotes(symbols: string[]): Promise<AssetQuote[]> {
+  if (!process.env.UPSTOX_ACCESS_TOKEN) return [];
+  return loadIndianQuoteBatch(symbols, searchUpstoxEquity, getUpstoxQuotes, symbols.length >= 8 ? loadMaster : undefined);
 }
 
 /**
