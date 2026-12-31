@@ -8,4 +8,7 @@ export interface StockPrice {
   previousClose: number;
   volume: number;
   currency: string;
+  /** Actual provider and market timestamp, when known. */
+  source?: string;
+  lastUpdated?: string;
 }

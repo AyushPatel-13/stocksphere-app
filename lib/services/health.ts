@@ -29,16 +29,21 @@ export function upstoxHealthOf(result: UpstoxResult): UpstoxHealth {
 // One upstream check per instance per CACHE_MS, however often this is polled.
 const CACHE_MS = 5 * 60_000;
 let cached: { at: number; value: Health } | null = null;
+let pending: Promise<Health> | null = null;
 
 export async function getHealth(check: typeof checkUpstoxToken = checkUpstoxToken, now: number = Date.now()): Promise<Health> {
   if (cached && now - cached.at < CACHE_MS) return cached.value;
-  const status = upstoxHealthOf(await check());
-  const value: Health = { upstox: { status, message: MESSAGES[status] }, checkedAt: new Date(now).toISOString() };
-  cached = { at: now, value };
-  return value;
+  pending ??= Promise.resolve().then(check).catch(() => ({ ok: false as const, code: "provider" as const, status: null })).then(result => {
+    const status = upstoxHealthOf(result);
+    const value: Health = { upstox: { status, message: MESSAGES[status] }, checkedAt: new Date(now).toISOString() };
+    cached = { at: now, value };
+    return value;
+  }).finally(() => { pending = null; });
+  return pending;
 }
 
 /** Test hook. */
 export function clearHealthCache() {
   cached = null;
+  pending = null;
 }

@@ -294,5 +294,7 @@ export function toStockPrice(quote: AssetQuote): StockPrice {
     previousClose: n(quote.previousClose),
     volume: n(quote.volume),
     currency: quote.currency ?? "INR",
+    ...(quote.source ? { source: quote.source } : {}),
+    ...(quote.lastUpdated ? { lastUpdated: quote.lastUpdated } : {}),
   };
 }
