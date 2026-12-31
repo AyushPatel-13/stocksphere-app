@@ -266,8 +266,8 @@ export async function getMarketQuote(
   // 🇮🇳 INDIA → UPSTOX PRIMARY
   //
   // Unchanged, and deliberately not routed through the injectable lookups
-  // above: the Indian branch resolves through Upstox and answers null rather
-  // than falling back to any global provider.
+  // above: the Indian branch resolves through Upstox, then uses the
+  // equivalent Yahoo listing if Upstox cannot price it.
   if (isIndianSymbol(symbol)) {
     const upstox = await providerObservations.observe("Upstox", () => getIndianMarketQuote(symbol));
     if (upstox) return { ...upstox, source: "Upstox" };

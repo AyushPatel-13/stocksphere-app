@@ -3,11 +3,7 @@ import { getMarketQuote } from "@/lib/providers/market.provider";
 import { AssetQuote } from "@/lib/types/quote";
 import { ToolDefinition, okResult, failResult } from "../types";
 
-// getMarketQuote() is StockSphere's universal quote path: it routes Indian
-// symbols (.NS/.BSE) to Upstox and everything else through the
-// TwelveData -> AlphaVantage -> Yahoo fallback chain, but it does not
-// surface which of those actually answered. This label stays generic
-// rather than claiming a specific provider.
+// The generic service name is retained only for missing source or unavailable quotes.
 const SOURCE = "StockSphere Market Quote Service";
 
 const argsSchema = z.object({
