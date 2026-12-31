@@ -171,3 +171,16 @@ test("the tool and /api/market/movers rank the same quotes identically", async (
   assert.equal(json.direction, data?.direction);
   assert.equal(json.breadthPercent, data?.breadthPercent);
 });
+
+test("the Agent receives explicit coverage and does not count missing changes as flat", async () => {
+  const tool = createMarketMoversTool(loaderFor([quote("A", 2), { symbol: "B", price: 100 }]));
+  const data = (await tool.execute({})).data;
+  assert.equal(data?.reportedStocks, 1);
+  assert.equal(data?.totalStocks, 2);
+  assert.equal(data?.unknownChanges, 1);
+  assert.equal(data?.unchanged, 0);
+  assert.equal(data?.breadthPercent, 100);
+  assert.ok((data?.expectedStocks ?? 0) > 2);
+  const unavailable = await createMarketMoversTool(loaderFor([{ symbol: "B", price: 100 }])).execute({});
+  assert.equal(unavailable.ok, false);
+});

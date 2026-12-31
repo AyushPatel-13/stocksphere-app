@@ -6,11 +6,8 @@ import {
 } from "@/lib/services/marketMovers";
 import { ToolDefinition, okResult, failResult } from "../types";
 
-// The ranking is Nifty 50 only, and every quote behind it comes from Upstox's
-// NSE feed (getNifty50Quotes → getIndianMarketQuotes → Upstox). The label says
-// so rather than staying vague: unlike getMarketQuote(), there is no fallback
-// chain here that could have answered instead.
-const SOURCE = "StockSphere Nifty 50 Market Movers (Upstox NSE quotes)";
+// The provider can fill gaps in its Upstox NSE basket using Yahoo chart quotes.
+const SOURCE = "StockSphere Nifty 50 Market Movers (Upstox / Yahoo fallback)";
 
 // The panel shows three each way; a question phrased "top 5" or "top 10" gets
 // what it asked for by passing `limit`.
@@ -32,6 +29,9 @@ export interface MarketMoverEntry {
 export interface MarketMoversToolData {
   universe: string;
   totalStocks: number;
+  expectedStocks: number;
+  reportedStocks: number;
+  unknownChanges: number;
   advancing: number;
   declining: number;
   unchanged: number;
@@ -69,7 +69,7 @@ export function createMarketMoversTool(
   return {
     name: "get_market_movers",
     description:
-      "Today's Nifty 50 gainers and losers with advancing/declining counts, for 'top gainers/losers' and market breadth. Say the ranking is the Nifty 50 only and state only ranks it returns.",
+      "Today's Nifty 50 gainers and losers with advancing/declining counts, for 'top gainers/losers' and market breadth. Say the ranking is the Nifty 50 only and state only ranks it returns. Direction and breadth cover reported changes only; if reportedStocks is less than expectedStocks, disclose the incomplete coverage and do not claim a market-wide ranking.",
     parameters: {
       type: "object",
       properties: {
@@ -101,6 +101,9 @@ export function createMarketMoversTool(
           // and the panel reads the same summary with three each way.
           universe: MARKET_MOVERS_UNIVERSE_LABEL,
           totalStocks: summary.totalStocks,
+          expectedStocks: summary.expectedStocks,
+          reportedStocks: summary.reportedStocks,
+          unknownChanges: summary.unknownChanges,
           advancing: summary.advancing,
           declining: summary.declining,
           unchanged: summary.unchanged,

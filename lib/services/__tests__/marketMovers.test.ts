@@ -95,7 +95,7 @@ test("a flat or empty market is NEUTRAL with no movers, never an invented one", 
   assert.equal(empty.totalStocks, 0);
 });
 
-test("a declining market is BEARISH and a missing change counts as unchanged", () => {
+test("a declining market is BEARISH and a missing change is unknown", () => {
   const bearish = summariseMarketMovers([
     quote("A", -1),
     quote("B", -2),
@@ -105,12 +105,12 @@ test("a declining market is BEARISH and a missing change counts as unchanged", (
   assert.equal(bearish.direction, "BEARISH");
   assert.deepEqual(symbolsOf(bearish.losers), ["B", "A"]);
 
-  // changePercent is optional on AssetQuote; absent means "no movement
-  // reported", which is not a gain and not a loss.
   const missing: AssetQuote = { symbol: "Z", price: 10 };
   const summary = summariseMarketMovers([missing]);
 
-  assert.equal(summary.unchanged, 1);
+  assert.equal(summary.unchanged, 0);
+  assert.equal(summary.unknownChanges, 1);
+  assert.equal(summary.reportedStocks, 0);
   assert.deepEqual(summary.gainers, []);
   assert.deepEqual(summary.losers, []);
 });
@@ -141,4 +141,21 @@ test("a throwing quote loader propagates, so each caller chooses its own failure
     }),
     /kaboom/
   );
+});
+
+test("partial breadth excludes missing and non-finite changes from the denominator", () => {
+  const summary = summariseMarketMovers([
+    quote("UP", 1), quote("FLAT", 0), { symbol: "MISSING", price: 10 },
+    quote("NAN", NaN), quote("INF", Infinity),
+  ]);
+  assert.equal(summary.totalStocks, 5);
+  assert.equal(summary.reportedStocks, 2);
+  assert.equal(summary.unknownChanges, 3);
+  assert.equal(summary.unchanged, 1);
+  assert.equal(summary.breadthPercent, 50);
+  assert.deepEqual(symbolsOf(summary.gainers), ["UP"]);
+});
+
+test("price-only baskets cannot indicate market direction", async () => {
+  assert.equal(await loadMarketMovers(async () => [{ symbol: "TCS", price: 100 }]), null);
 });
