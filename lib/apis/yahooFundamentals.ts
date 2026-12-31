@@ -38,7 +38,7 @@ export type YahooDividends = {
 
 type SeriesPoint = { asOfDate?: unknown; currencyCode?: unknown; reportedValue?: { raw?: unknown } } | null;
 
-/** The latest point of one timeseries type, if it has a positive finite value. */
+/** Select the newest reported number first; a non-positive result must not revive an older profit. */
 function latest(result: Record<string, unknown> | undefined, type: string): (Dated & { currency: string | null }) | null {
   const points = (result?.[type] as SeriesPoint[] | undefined) ?? [];
   const valid = points
@@ -48,9 +48,10 @@ function latest(result: Record<string, unknown> | undefined, type: string): (Dat
       asOf: typeof p.asOfDate === "string" ? p.asOfDate : "",
       currency: typeof p.currencyCode === "string" ? p.currencyCode : null,
     }))
-    .filter((p) => Number.isFinite(p.value) && p.value > 0 && /^\d{4}-\d{2}-\d{2}$/.test(p.asOf))
+    .filter((p) => Number.isFinite(p.value) && /^\d{4}-\d{2}-\d{2}$/.test(p.asOf))
     .sort((a, b) => a.asOf.localeCompare(b.asOf));
-  return valid.at(-1) ?? null;
+  const newest = valid.at(-1);
+  return newest && newest.value > 0 ? newest : null;
 }
 
 export function parseFundamentalsTimeseries(body: unknown): YahooFundamentals {

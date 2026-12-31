@@ -25,6 +25,28 @@ test("fundamentals: the latest EPS and the most recent share count", () => {
   assert.deepEqual(parseFundamentalsTimeseries({}), { epsTtm: null, sharesOutstanding: null, netIncomeFy: null, currency: null });
 });
 
+test("fundamentals: a latest loss or zero must not revive an older profitable period", () => {
+  for (const latest of [-5, 0, 25]) {
+    const body = {
+      timeseries: {
+        result: [
+          { meta: { type: ["trailingDilutedEPS"] }, trailingDilutedEPS: [point("2026-03-31", latest), point("2025-03-31", 20)] },
+          { meta: { type: ["annualNetIncome"] }, annualNetIncome: [point("2025-03-31", 1e9), point("2026-03-31", latest * 5e7)] },
+          { meta: { type: ["quarterlyOrdinarySharesNumber"] }, quarterlyOrdinarySharesNumber: [point("2026-03-31", 5e7)] },
+        ],
+      },
+    };
+    const f = parseFundamentalsTimeseries(body);
+    assert.equal(f.epsTtm?.value ?? null, latest > 0 ? latest : null);
+    assert.equal(f.netIncomeFy?.value ?? null, latest > 0 ? latest * 5e7 : null);
+    assert.equal(f.sharesOutstanding?.value, 5e7);
+
+    const stats = buildKeyStats({ price: 100, provider: null, providerName: "Upstox", yahoo: f, dividends: null, currency: "INR" });
+    assert.equal(stats.pe?.value ?? null, latest > 0 ? 100 / latest : null);
+    assert.equal(stats.marketCap?.value, 5e9);
+  }
+});
+
 test("dividends: only those paid in the last 12 months count", () => {
   const now = Date.parse("2026-10-20T00:00:00Z");
   const day = (iso: string) => Date.parse(iso) / 1000;
