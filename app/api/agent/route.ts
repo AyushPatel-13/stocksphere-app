@@ -95,12 +95,14 @@ export async function POST(
   // from the cache (same answer, new conversation id).
   const standalone = !parsed.data.history || parsed.data.history.length === 0;
   const chosen: Workflow | null = parsed.data.workflow ?? (standalone ? detectWorkflow(parsed.data.message) : null);
-  // The answer cache is shared by everyone and keyed by the question alone, so
-  // an answer built from one member's own data must never enter or leave it.
-  const cacheable = standalone && chosen?.type !== "portfolio";
-  const cached = cacheable ? answerCache.get(parsed.data.message) : null;
+  // Keep the exact question, verified member and selected workflow in the key.
+  // Never cache portfolio answers or answers with conversational history.
+  const cacheInput = standalone && chosen?.type !== "portfolio"
+    ? { userId, message: parsed.data.message, workflow: chosen }
+    : null;
+  const cached = cacheInput ? answerCache.get(cacheInput) : null;
   if (cached) {
-    return NextResponse.json({ ...cached, conversationId: parsed.data.conversationId ?? cached.conversationId });
+    return NextResponse.json({ ...cached, conversationId: parsed.data.conversationId ?? randomUUID() });
   }
 
   // A portfolio review sends the member's holdings to an outside AI provider.
@@ -140,7 +142,7 @@ export async function POST(
       ? await workflow(chosen, parsed.data.message, { userId, accessToken: token! }, parsed.data.conversationId)
       : null;
     const result = fromWorkflow ?? (await run({ message: parsed.data.message, conversationId: parsed.data.conversationId, history: parsed.data.history }));
-    if (cacheable) answerCache.set(parsed.data.message, result);
+    if (cacheInput) answerCache.set(cacheInput, result);
     return NextResponse.json(result);
   } catch (error) {
     if (error instanceof AgentError) {
