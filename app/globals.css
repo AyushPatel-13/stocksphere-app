@@ -56,3 +56,8 @@ html { scroll-padding-top: 7.5rem; }
     transition-duration: 0.01ms !important;
   }
 }
+
+.market-home-hero {
+  background: radial-gradient(ellipse at 75% 15%, #153a2c 0%, transparent 55%), linear-gradient(125deg, #10191b, #070b0d 75%);
+  border-bottom: 1px solid #20342f;
+}

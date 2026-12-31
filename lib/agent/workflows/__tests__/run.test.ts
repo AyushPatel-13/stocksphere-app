@@ -134,6 +134,10 @@ test("if the AI service fails, the retrieved data is shown instead of an error",
   const h = harness({ reply: new LLMError("busy") });
   const result = (await runWorkflow({ type: "research", query: "TCS" }, "Research TCS", CTX, h.deps))!;
   assert.match(result.answer, /couldn't write the note right now/);
+  assert.match(result.answer, /Price: 2530/);
+  assert.match(result.answer, /P\/E: 17\.64/);
+  assert.match(result.answer, /Maximum drawdown \(%\): -23\.5/);
+  assert.match(result.answer, /as of 2026-10-23T10:29:41Z/);
   assert.match(result.answer, /\[link\]\(https:\/\/upstox\.com\/news\/tcs-deal\)/);
   assert.ok(result.warnings.length > 0);
 });
@@ -290,4 +294,13 @@ test("debate on a company that can't be identified falls back to the tool loop",
   const h = harness();
   assert.equal(await runWorkflow({ type: "debate", query: "nonsense co" }, "debate nonsense co", CTX, h.deps), null);
   assert.equal(h.seen.length, 0);
+});
+
+
+test("a partially resolved three-company comparison identifies the omitted company", async () => {
+  const h = harness({ reply: "TCS and Infosys comparison [E1]." });
+  const result = await runWorkflow({ type: "compare", queries: ["TCS", "Infosys", "nonsense"] }, "Compare three companies", CTX, h.deps);
+  assert.ok(result);
+  assert.match(result.answer, /unresolved comparison company: nonsense/);
+  assert.ok(result.warnings.some(w => w.includes("Not every requested company")));
 });

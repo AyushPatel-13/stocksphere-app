@@ -114,6 +114,9 @@ export default function Navbar() {
 
         {/* User */}
         <div className="flex shrink-0 items-center gap-2 sm:gap-3">
+          <Link href="/research" aria-label="StockSphere AI research" aria-current={isActive("/research") ? "page" : undefined} className="hidden h-10 shrink-0 items-center gap-1.5 rounded-xl border border-emerald-400/25 bg-emerald-400/10 px-2.5 text-sm font-semibold text-emerald-300 hover:bg-emerald-400/20 aria-[current=page]:border-emerald-300 lg:flex sm:px-3">
+            <span aria-hidden="true">✦</span><span>AI</span>
+          </Link>
           <SearchModal />
 
           {user && <NotificationBell />}
@@ -175,7 +178,7 @@ export default function Navbar() {
 
       {!menuOpen && (
         <nav aria-label="Shortcuts" className="flex gap-1 overflow-x-auto border-t border-white/5 px-3 py-1 xl:hidden">
-          {navigation.filter(item => item.primary).map(item => (
+          {navigation.filter(item => item.primary || item.href === "/research").map(item => (
             <Link key={item.href} href={item.href} prefetch={false}
               aria-current={isActive(item.href) ? "page" : undefined}
               className="shrink-0 rounded-lg px-3 py-2.5 text-sm font-medium text-gray-300 hover:bg-white/5 aria-[current=page]:bg-emerald-400/10 aria-[current=page]:text-emerald-300">

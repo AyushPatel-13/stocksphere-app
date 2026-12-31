@@ -204,7 +204,8 @@ function MemberHome() {
           <div className="relative min-w-0 flex-1">
             <SearchBox variant="hero" />
           </div>
-          <div className="shrink-0 self-end sm:self-auto">
+          <div className="flex shrink-0 flex-wrap items-center gap-2 self-end sm:self-auto">
+            <Link href="/research" className="rounded-xl border border-emerald-400/25 px-4 py-3 text-sm font-medium text-emerald-300 hover:bg-emerald-400/10">AI workspace</Link>
             <AgentHome />
           </div>
         </div>
@@ -266,22 +267,31 @@ function VisitorHome() {
 
   return (
     <main className="min-h-screen bg-black text-white">
-      <section className="research-hero px-4 py-8 sm:px-6 sm:py-12 lg:px-8">
-        <div className="mx-auto max-w-[1016px]">
-          <div className="mb-5 flex flex-wrap items-center justify-between gap-3">
-            <div>
-              <p className="mb-2 text-xs font-semibold uppercase tracking-[0.18em] text-emerald-300">India &amp; US markets</p>
-              <h1 className="text-3xl font-semibold tracking-tight sm:text-5xl">Market overview</h1>
+      <section className="market-home-hero px-4 py-8 sm:px-6 sm:py-12 lg:px-8">
+        <div className="mx-auto grid max-w-[1120px] items-center gap-7 lg:grid-cols-[minmax(0,1fr)_360px]">
+          <div className="min-w-0">
+            <h1 className="text-4xl font-semibold tracking-[-0.045em] text-white sm:text-5xl lg:text-6xl">
+              One place for<br className="hidden sm:block" /> <span className="text-emerald-400">every market.</span>
+            </h1>
+            <p className="mt-3 text-sm leading-relaxed text-gray-300 sm:text-base">Stocks · ETFs · Commodities · Crypto · Global markets</p>
+            <div className="mt-6"><SearchBox variant="hero" /></div>
+            <div className="mt-4 flex flex-wrap items-center gap-2 text-sm">
+              {[["Stocks", "/explore"], ["Indices", "/indices"], ["ETFs", "/etfs"], ["Crypto", "/crypto"], ["Commodities", "/commodities"]].map(([label, href]) => (
+                <Link prefetch={false} key={href} href={href} className="rounded-lg border border-white/10 bg-white/5 px-3 py-2 font-medium text-gray-200 hover:border-emerald-400 hover:text-emerald-300">{label}</Link>
+              ))}
             </div>
-            <AgentHome />
           </div>
-          <SearchBox variant="hero" />
-          <div className="mt-4 flex flex-wrap items-center gap-2 text-sm">
-            <span className="mr-1 text-gray-400">Quick links</span>
-            {["RELIANCE", "TCS", "AAPL", "NVDA", "TSLA"].map(item => (
-              <Link prefetch={false} key={item} href={`/stock/${item}`} className="rounded-lg border border-white/15 bg-white/5 px-3 py-2 font-medium text-gray-200 hover:border-emerald-400 hover:text-emerald-300">{item}</Link>
-            ))}
-          </div>
+          <Link href="/research" prefetch={false} className="group relative overflow-hidden rounded-3xl border border-emerald-400/25 bg-[#12251f] p-5 sm:p-6">
+            <div className="flex items-center gap-3">
+              <span aria-hidden="true" className="flex size-10 items-center justify-center rounded-xl bg-emerald-400/15 text-2xl text-emerald-300">✦</span>
+              <div className="text-sm font-semibold text-emerald-200">StockSphere AI</div>
+            </div>
+            <h2 className="mt-5 text-2xl font-semibold tracking-tight text-white">Go beyond the price.</h2>
+            <p className="mt-2 text-sm leading-relaxed text-gray-300">Research companies, compare stocks, understand market moves and see both sides of the story.</p>
+            <div className="mt-5 flex items-center justify-between border-t border-emerald-400/15 pt-4 text-sm font-semibold text-emerald-300">
+              Open AI research <span aria-hidden="true" className="transition-transform group-hover:translate-x-1">→</span>
+            </div>
+          </Link>
         </div>
       </section>
 
