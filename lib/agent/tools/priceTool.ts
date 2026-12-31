@@ -19,13 +19,13 @@ export type PriceToolArgs = z.infer<typeof argsSchema>;
 // Exported for direct unit testing of the validity rule without needing to
 // mock the network-backed getMarketQuote() service.
 export function isValidPrice(quote: AssetQuote | null | undefined): quote is AssetQuote {
-  return !!quote && typeof quote.price === "number" && !Number.isNaN(quote.price);
+  return !!quote && typeof quote.price === "number" && Number.isFinite(quote.price) && quote.price > 0;
 }
 
 export const priceTool: ToolDefinition<PriceToolArgs, AssetQuote> = {
   name: "get_price",
   description:
-    "Latest quote for one stock ticker (Indian .NS via Upstox, or US/global): price, change, change %, open, high, low, previous close, volume, currency.",
+    "Latest quote for one stock ticker (Indian .NS via Upstox, or US/global): price, change, change %, open, high, low, previous close, volume, currency, provider and the provider's timestamp when available. Never imply live pricing without checking the timestamp.",
   parameters: {
     type: "object",
     properties: {
@@ -43,7 +43,7 @@ export const priceTool: ToolDefinition<PriceToolArgs, AssetQuote> = {
       if (!isValidPrice(quote)) {
         return failResult(SOURCE);
       }
-      return okResult(quote, SOURCE);
+      return okResult(quote, quote.source ?? SOURCE);
     } catch {
       return failResult(SOURCE);
     }

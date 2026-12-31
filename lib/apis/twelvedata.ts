@@ -1,4 +1,5 @@
 import { fetchWithDeadline } from "../utils/fetchDeadline";
+import { takeSharedProviderSlot } from "../utils/sharedProviderBudget";
 
 import { createWindowLimiter } from "@/lib/utils/rateLimit";
 
@@ -19,7 +20,7 @@ const OVER_BUDGET = {
 } as const;
 
 export async function getStockQuote(symbol: string) {
-  if (!twelveDataBudget.take()) return OVER_BUDGET;
+  if (!twelveDataBudget.take() || !(await takeSharedProviderSlot("twelve_data"))) return OVER_BUDGET;
 
   // The API key is deliberately never logged. It used to be, on every call.
   const response = await fetchWithDeadline(
@@ -38,7 +39,7 @@ export async function getStockQuote(symbol: string) {
 }
 
 export async function getHistoricalData(symbol: string) {
-  if (!twelveDataBudget.take()) return OVER_BUDGET;
+  if (!twelveDataBudget.take() || !(await takeSharedProviderSlot("twelve_data"))) return OVER_BUDGET;
 
   const response = await fetchWithDeadline(
     `https://api.twelvedata.com/time_series?symbol=${encodeURIComponent(
