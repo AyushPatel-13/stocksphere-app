@@ -1,45 +1,61 @@
 import type { AgentResponse } from "@/lib/types/agent";
+import type { Workflow } from "./workflows/detect";
 
 /**
- * Short-lived cache of complete answers to stand-alone questions (no earlier
- * turns), keyed by the normalised question. The same question asked again
- * within the TTL — a suggested prompt clicked twice, two people asking "how is
- * the market" — costs no model tokens, which matters on Groq's free tier.
+ * Short-lived cache of complete stand-alone answers, scoped to the verified member
+ * and the selected workflow. Exact wording is intentional: punctuation, signs
+ * and comparison operators are meaningful in financial questions.
  *
- * Only clean answers are kept: anything that came back with warnings (missing
- * data, a cut-short run) is asked fresh next time. Per server instance.
+ * Only clean answers are kept. Portfolio answers are never cached, and a cached
+ * response must not carry a conversation identifier into a new conversation.
+ * Per server instance, with a bounded size.
  */
 
 export const ANSWER_TTL_MS = 2 * 60_000;
 const MAX_ENTRIES = 200;
 
+export type AnswerCacheInput = {
+  userId: string;
+  message: string;
+  workflow: Workflow | null;
+};
+
 export function normaliseQuestion(message: string): string {
-  return message
-    .toLowerCase()
-    .replace(/[^\p{L}\p{N}%.&$ ]+/gu, " ")
-    .replace(/\s+/g, " ")
-    .trim();
+  return message.trim();
+}
+
+function cacheKey(input: AnswerCacheInput): string | null {
+  const { userId, message, workflow } = input;
+  if (!userId || !message.trim() || workflow?.type === "portfolio") return null;
+
+  // A tuple avoids ambiguous delimiters and dependence on object property order.
+  const selection = !workflow ? null : workflow.type === "compare"
+    ? [workflow.type, ...workflow.queries]
+    : [workflow.type, workflow.query];
+  return JSON.stringify([userId, normaliseQuestion(message), selection]);
 }
 
 export function createAnswerCache(now: () => number = Date.now) {
   const entries = new Map<string, { at: number; response: AgentResponse }>();
 
   return {
-    get(message: string): AgentResponse | null {
-      const key = normaliseQuestion(message);
+    get(input: AnswerCacheInput): AgentResponse | null {
+      const key = cacheKey(input);
+      if (key === null) return null;
       const hit = entries.get(key);
       if (!hit) return null;
-      if (now() - hit.at > ANSWER_TTL_MS) {
+      if (now() - hit.at >= ANSWER_TTL_MS) {
         entries.delete(key);
         return null;
       }
       return hit.response;
     },
 
-    set(message: string, response: AgentResponse): void {
-      if (response.warnings.length > 0 || !response.answer.trim()) return;
-      if (entries.size >= MAX_ENTRIES) entries.delete(entries.keys().next().value as string);
-      entries.set(normaliseQuestion(message), { at: now(), response });
+    set(input: AnswerCacheInput, response: AgentResponse): void {
+      const key = cacheKey(input);
+      if (key === null || response.needsConsent || response.warnings.length > 0 || !response.answer.trim()) return;
+      if (!entries.has(key) && entries.size >= MAX_ENTRIES) entries.delete(entries.keys().next().value as string);
+      entries.set(key, { at: now(), response });
     },
   };
 }
