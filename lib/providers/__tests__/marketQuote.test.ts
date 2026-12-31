@@ -376,3 +376,14 @@ test("when Yahoo's chart can't price a US symbol, Twelve Data is next", async ()
   assert.equal(quote?.source, "Twelve Data");
   assert.equal(calls[0], "twelve:AAPL");
 });
+
+test("invalid numeric provider prices do not stop the next provider", async () => {
+  const { calls, run } = withProviders({
+    twelve: { ...twelveQuoteFixture(), close: "Infinity" },
+    alpha: { "Global Quote": { ...alphaQuoteFixture()["Global Quote"], "05. price": "0" } },
+    yahoo: yahooQuoteFixture(),
+  });
+  const quote = await run("AAPL");
+  assert.equal(quote?.price, 232.5);
+  assert.deepEqual(calls, ["twelve:AAPL", "alpha:AAPL", "yahoo:AAPL"]);
+});

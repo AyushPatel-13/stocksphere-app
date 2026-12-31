@@ -1,3 +1,5 @@
+import { fetchWithDeadline } from "../utils/fetchDeadline";
+
 import { createWindowLimiter } from "@/lib/utils/rateLimit";
 
 const API_KEY = process.env.ALPHA_VANTAGE_API_KEY;
@@ -15,7 +17,7 @@ export async function getStockQuote(symbol: string) {
   if (!alphaVantageBudget.take()) return OVER_BUDGET;
 
   try {
-    const response = await fetch(
+    const response = await fetchWithDeadline(
       `https://www.alphavantage.co/query?function=GLOBAL_QUOTE&symbol=${encodeURIComponent(
         symbol
       )}&apikey=${API_KEY}`,
@@ -26,11 +28,10 @@ export async function getStockQuote(symbol: string) {
 
     const data = await response.json();
 
-    console.log(`Alpha Response [${symbol}]:`, data);
 
     return data;
   } catch (error) {
-    console.error(`Alpha Vantage Error [${symbol}]:`, error);
+    console.error(`Alpha Vantage request failed [${symbol}]`, error instanceof Error ? error.name : "unknown");
 
     return null;
   }
@@ -40,7 +41,7 @@ export async function getCompanyOverview(symbol: string) {
   if (!alphaVantageBudget.take()) return OVER_BUDGET;
 
   try {
-    const response = await fetch(
+    const response = await fetchWithDeadline(
       `https://www.alphavantage.co/query?function=OVERVIEW&symbol=${encodeURIComponent(
         symbol
       )}&apikey=${API_KEY}`,
@@ -51,11 +52,10 @@ export async function getCompanyOverview(symbol: string) {
 
     const data = await response.json();
 
-    console.log(`Alpha Overview [${symbol}]:`, data);
 
     return data;
   } catch (error) {
-    console.error(`Alpha Overview Error [${symbol}]:`, error);
+    console.error(`Alpha Overview request failed [${symbol}]`, error instanceof Error ? error.name : "unknown");
 
     return null;
   }

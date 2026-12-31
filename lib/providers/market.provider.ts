@@ -37,6 +37,11 @@ export type TwelveQuoteLookup = typeof getTwelveQuote;
 export type AlphaQuoteLookup = typeof getAlphaQuote;
 export type YahooQuoteLookup = typeof getYahooQuote;
 
+/** A market quote must carry a usable positive, finite price. */
+function usableQuote(quote: AssetQuote | null): quote is AssetQuote {
+  return quote !== null && Number.isFinite(quote.price) && quote.price > 0;
+}
+
 // A symbol is Indian if it carries the ".NS"/".BSE" convention OR if it is a
 // bare symbol in the app's Indian instrument universe
 // (lib/data/instruments/india.ts), which is the single place this decision is
@@ -96,10 +101,8 @@ async function getIndianMarketQuote(
       return null;
     }
 
-    return fromUpstox(
-      data,
-      instrument.instrument_key
-    );
+    const quote = fromUpstox(data, instrument.instrument_key);
+    return usableQuote(quote) ? quote : null;
   } catch (error) {
     console.error(
       `Upstox quote error [${symbol}]:`,
@@ -165,10 +168,8 @@ export async function getIndianMarketQuotes(
     return instrumentKeys
       .map((instrumentKey) => {
         try {
-          return fromUpstox(
-            data,
-            instrumentKey
-          );
+          const quote = fromUpstox(data, instrumentKey);
+          return usableQuote(quote) ? quote : null;
         } catch (error) {
           console.error(
             `Failed to normalize ${instrumentKey}:`,
@@ -219,6 +220,7 @@ export async function withYahooFill(
   upstox: AssetQuote[],
   lookup: ChartQuoteLookup = getYahooChartQuote
 ): Promise<AssetQuote[]> {
+  upstox = upstox.filter(usableQuote);
   const priced = new Set(upstox.map((q) => bareIndianSymbol(String(q.symbol).toUpperCase())));
   const missing = symbols.filter((s) => !priced.has(bareIndianSymbol(s.toUpperCase())));
   if (missing.length === 0) return upstox.map((q) => ({ ...q, source: q.source ?? "Upstox" }));
@@ -283,7 +285,8 @@ export async function getMarketQuote(
       await lookupTwelve(symbol);
 
     if (twelve?.close) {
-      return { ...fromTwelveData(twelve), source: "Twelve Data" };
+      const quote = fromTwelveData(twelve);
+      if (usableQuote(quote)) return { ...quote, source: "Twelve Data" };
     }
   } catch (error) {
     console.error(
@@ -307,7 +310,7 @@ export async function getMarketQuote(
     const quote =
       fromAlphaVantage(alpha);
 
-    if (quote) {
+    if (usableQuote(quote)) {
       return { ...quote, source: "Alpha Vantage" };
     }
   } catch (error) {
@@ -324,7 +327,8 @@ export async function getMarketQuote(
       await lookupYahoo(symbol);
 
     if (yahoo?.price) {
-      return { ...fromYahoo(yahoo), source: "Yahoo" };
+      const quote = fromYahoo(yahoo);
+      if (usableQuote(quote)) return { ...quote, source: "Yahoo" };
     }
   } catch (error) {
     console.error(

@@ -5,6 +5,7 @@ import { NextResponse } from "next/server";
 import {
   getMarketQuote,
   getIndianMarketQuotes,
+  withYahooFill,
   type AlphaQuoteLookup,
   type TwelveQuoteLookup,
   type YahooQuoteLookup,
@@ -17,6 +18,7 @@ import { getYahooQuote } from "@/lib/apis/yahoo";
 import { isValidSymbol } from "@/lib/validation/symbol";
 import { clientAddress, createWindowLimiter } from "@/lib/utils/rateLimit";
 import { roundQuote } from "@/lib/utils/roundPrice";
+import { createRequestCache } from "@/lib/utils/requestCache";
 
 /**
  * This route is public and a US symbol spends Twelve Data / Alpha Vantage
@@ -32,7 +34,13 @@ import { roundQuote } from "@/lib/utils/roundPrice";
 const QUOTE_CACHE_MS = 60_000;
 const QUOTE_CACHE_MAX = 500;
 const PER_CLIENT_LIMIT = 60;
-const quoteCache = new Map<string, { at: number; body: unknown }>();
+type MarketResponse = { status: number; body: unknown };
+const quoteCache = createRequestCache<MarketResponse>({
+  ttlMs: QUOTE_CACHE_MS,
+  maxEntries: QUOTE_CACHE_MAX,
+  maxPending: 64,
+  cacheable: (value) => value.status === 200,
+});
 // Not a valid symbol, so it can't collide with one.
 const OVERVIEW_KEY = "#overview";
 const clientLimiter = createWindowLimiter({ limit: PER_CLIENT_LIMIT, windowMs: 60_000 });
@@ -337,7 +345,9 @@ async function getMarketOverview(
         lookups.yahoo,
         lookups.chart ?? noChart
       ),
-      getIndianMarketQuotes(INDIAN_SYMBOLS),
+      getIndianMarketQuotes(INDIAN_SYMBOLS).then((quotes) =>
+        withYahooFill(INDIAN_SYMBOLS, quotes, lookups.chart ?? noChart)
+      ),
     ]);
 
     const us = {
@@ -412,6 +422,22 @@ async function getMarketOverview(
   }
 }
 
+/** Each caller gets its own response body; only plain JSON is shared. */
+async function cachedResponse(key: string, loader: () => Promise<Response>, unavailable: object) {
+  const pending = quoteCache.load(key, async () => {
+    const response = await loader();
+    return { status: response.status, body: await response.json() };
+  });
+  if (!pending) {
+    return NextResponse.json(
+      { ...unavailable, success: false, error: "Market data is busy. Please retry shortly." },
+      { status: 503, headers: { "Retry-After": "2" } }
+    );
+  }
+  const value = await pending;
+  return NextResponse.json(value.body, { status: value.status });
+}
+
 export async function GET(
   request: Request,
   _context?: unknown,
@@ -457,7 +483,7 @@ export async function GET(
     const key = symbol.toUpperCase();
     const now = Date.now();
     const hit = quoteCache.get(key);
-    if (hit && now - hit.at < QUOTE_CACHE_MS) return NextResponse.json(hit.body);
+    if (hit) return NextResponse.json(hit.body, { status: hit.status });
 
     const client = clientAddress(request);
     if (client && !clientLimiter.take(client, now)) {
@@ -468,22 +494,14 @@ export async function GET(
       );
     }
 
-    const response = await getSingleQuote(symbol, loadQuote, lookups);
-    if (response.status === 200) {
-      if (quoteCache.size >= QUOTE_CACHE_MAX) quoteCache.delete(quoteCache.keys().next().value as string);
-      quoteCache.set(key, { at: now, body: await response.clone().json() });
-    }
-    return response;
+    return cachedResponse(key, () => getSingleQuote(symbol, loadQuote, lookups), { symbol, quote: null });
   }
 
   // Every home-page visit asks for this, and it prices four US symbols.
   if (loadQuote === getMarketQuote && lookups === REAL_GLOBAL_LOOKUPS) {
-    const now = Date.now();
-    const hit = quoteCache.get(OVERVIEW_KEY);
-    if (hit && now - hit.at < QUOTE_CACHE_MS) return NextResponse.json(hit.body);
-    const response = await getMarketOverview(loadQuote, lookups);
-    if (response.status === 200) quoteCache.set(OVERVIEW_KEY, { at: now, body: await response.clone().json() });
-    return response;
+    return cachedResponse(OVERVIEW_KEY, () => getMarketOverview(loadQuote, lookups), {
+      us: { apple: null, microsoft: null, tesla: null, nvidia: null }, india: [],
+    });
   }
 
   return getMarketOverview(

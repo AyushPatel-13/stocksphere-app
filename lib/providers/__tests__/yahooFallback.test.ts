@@ -36,6 +36,7 @@ test("a chart quote becomes a labelled AssetQuote with the market's own time", (
   assert.equal("open" in q, false); // missing stays missing, never 0
   assert.equal(chartToAssetQuote("TCS", chart(null)), null);
   assert.equal(chartToAssetQuote("TCS", chart(0)), null);
+  assert.equal(chartToAssetQuote("TCS", chart(Infinity)), null);
   assert.equal(chartToAssetQuote("TCS", null), null);
 });
 

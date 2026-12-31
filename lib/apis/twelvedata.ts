@@ -1,3 +1,5 @@
+import { fetchWithDeadline } from "../utils/fetchDeadline";
+
 import { createWindowLimiter } from "@/lib/utils/rateLimit";
 
 const API_KEY = process.env.TWELVE_DATA_API_KEY;
@@ -20,7 +22,7 @@ export async function getStockQuote(symbol: string) {
   if (!twelveDataBudget.take()) return OVER_BUDGET;
 
   // The API key is deliberately never logged. It used to be, on every call.
-  const response = await fetch(
+  const response = await fetchWithDeadline(
     `https://api.twelvedata.com/quote?symbol=${encodeURIComponent(
       symbol
     )}&apikey=${API_KEY}`,
@@ -31,7 +33,6 @@ export async function getStockQuote(symbol: string) {
 
   const data = await response.json();
 
-  console.log("Twelve Response:", data);
 
   return data;
 }
@@ -39,7 +40,7 @@ export async function getStockQuote(symbol: string) {
 export async function getHistoricalData(symbol: string) {
   if (!twelveDataBudget.take()) return OVER_BUDGET;
 
-  const response = await fetch(
+  const response = await fetchWithDeadline(
     `https://api.twelvedata.com/time_series?symbol=${encodeURIComponent(
       symbol
     )}&interval=1day&outputsize=365&apikey=${API_KEY}`,
@@ -50,7 +51,6 @@ export async function getHistoricalData(symbol: string) {
 
   const data = await response.json();
 
-  console.log("Historical Response:", data);
 
   return data;
 }
