@@ -327,8 +327,8 @@ export default function ScreenerPage() {
               <fieldset disabled={fundamentals.status !== "ready"} className="space-y-3 disabled:opacity-50">
                 <legend className="sr-only">Fundamental filters</legend>
                 <div className="grid grid-cols-2 gap-2">
-                  <NumberField label="P/E ≥" value={criteria.minPe} onChange={(v) => update({ minPe: v })} />
-                  <NumberField label="P/E ≤" value={criteria.maxPe} onChange={(v) => update({ maxPe: v })} />
+                  <NumberField label="FY P/E ≥" value={criteria.minPe} onChange={(v) => update({ minPe: v })} />
+                  <NumberField label="FY P/E ≤" value={criteria.maxPe} onChange={(v) => update({ maxPe: v })} />
                 </div>
                 <NumberField label="Market cap at least (India)" value={criteria.minMarketCapCr} onChange={(v) => update({ minMarketCapCr: v })} suffix="₹ Cr" />
                 <NumberField label="Market cap at least (US)" value={criteria.minMarketCapUsdBn} onChange={(v) => update({ minMarketCapUsdBn: v })} suffix="$ B" />
@@ -401,7 +401,7 @@ export default function ScreenerPage() {
                         {header("Price", "price", "text-right")}
                         {header("1D change", "change", "text-right")}
                         {header("Market cap", "marketCap", "hidden text-right lg:table-cell")}
-                        {header("P/E", "pe", "hidden text-right lg:table-cell")}
+                        {header("P/E (FY)", "pe", "hidden text-right lg:table-cell")}
                         {header("Volume", "volume", "hidden text-right md:table-cell")}
                         {header("52W position", "position", "hidden text-left xl:table-cell")}
                         <th className="py-3 pl-2 pr-4 text-right font-medium">

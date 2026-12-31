@@ -67,7 +67,7 @@ export default function Peers({ symbol }: { symbol: string }) {
               <th scope="col" className="px-3 py-3 text-right font-medium">Price</th>
               <th scope="col" className="px-3 py-3 text-right font-medium">1D</th>
               <th scope="col" className="px-3 py-3 text-right font-medium">Market cap</th>
-              <th scope="col" className="px-3 py-3 text-right font-medium">P/E</th>
+              <th scope="col" className="px-3 py-3 text-right font-medium">P/E (FY)</th>
               <th scope="col" className="px-3 py-3 text-right font-medium">Revenue</th>
               <th scope="col" className="px-4 py-3 text-right font-medium">Net margin</th>
             </tr>

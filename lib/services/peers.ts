@@ -3,6 +3,7 @@ import { getYahooFundamentals, type YahooFundamentals } from "../apis/yahooFunda
 import { getYahooStatements, netMargin, type Statements } from "../apis/yahooStatements";
 import { bareIndianSymbol } from "../data/instruments/india";
 import { currentPrice, getHistory, resolveAsset, type History } from "./history";
+import { fiscalYearPe, marketCapFromShares } from "./valuation";
 
 /**
  * Peers for an Indian stock: other companies in the same NSE sector, from
@@ -117,7 +118,7 @@ async function priceRow(c: Constituent, isSelf: boolean, deps: PeerDeps): Promis
     isSelf,
     price: price === null ? null : Math.round(price * 100) / 100,
     changePercent: price !== null && previous !== null ? ((price - previous) / previous) * 100 : null,
-    marketCap: price !== null && shares ? Math.round(price * shares) : null,
+    marketCap: marketCapFromShares(price, shares),
     pe: null,
     revenue: null,
     netMarginPct: null,
@@ -150,7 +151,7 @@ export async function getPeers(rawSymbol: string, deps: PeerDeps = DEFAULT_DEPS)
     row.revenue = year.values.revenue;
     row.netMarginPct = netMargin(year);
     const profit = year.values.netIncome;
-    row.pe = row.marketCap !== null && typeof profit === "number" && profit > 0 ? row.marketCap / profit : null;
+    row.pe = fiscalYearPe(row.marketCap, profit);
     row.fiscalYearEnd = year.asOf;
   });
 

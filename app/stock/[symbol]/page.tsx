@@ -28,7 +28,7 @@ import { getFinancials } from "@/lib/services/financials";
 import { fiftyTwoWeekRange, getHistory, resolveAsset } from "@/lib/services/history";
 import { getYahooDividends, getYahooFundamentals } from "@/lib/apis/yahooFundamentals";
 import { getCompanySummary } from "@/lib/apis/wikipedia";
-import { buildKeyStats, formatMarketCap } from "@/lib/services/keyStats";
+import { buildFiscalYearPe, buildKeyStats, formatMarketCap, peBasis } from "@/lib/services/keyStats";
 import {
   formatCurrency,
   formatPercent,
@@ -396,6 +396,8 @@ export default async function StockPage({
   });
   const yieldPct = earningsYield(keyStats.pe?.value);
   const statsCurrency = quote?.currency ?? asset?.currency ?? null;
+  const fiscalPe = buildFiscalYearPe(keyStats.marketCap, yahooFundamentals, statsCurrency);
+  const primaryPeBasis = peBasis(keyStats.pe);
   const overview = company
     ? { ...company, description: company.description || wiki?.text || "" }
     : wiki
@@ -561,13 +563,17 @@ export default async function StockPage({
           />
 
           <Stat
-            label="P/E Ratio"
+            label={primaryPeBasis ? `P/E (${primaryPeBasis})` : "P/E (provider/TTM)"}
             value={<span title={keyStats.pe?.source}>{keyStats.pe ? keyStats.pe.value.toFixed(2) : "N/A"}</span>}
           />
 
           <Stat
+            label="P/E (last FY)"
+            value={<span title={fiscalPe?.source}>{fiscalPe ? fiscalPe.value.toFixed(2) : "N/A"}</span>}
+          />
+          <Stat
             label="Earnings yield"
-            value={<span title="100 divided by positive P/E">{yieldPct === null ? "N/A" : yieldPct + "%"}</span>}
+            value={<span title="100 divided by the provider/TTM P/E, not the last-FY P/E">{yieldPct === null ? "N/A" : yieldPct + "%"}</span>}
           />
           <Stat
             label="EPS (TTM)"
@@ -584,7 +590,8 @@ export default async function StockPage({
           {(
             [
               ["Market cap", keyStats.marketCap],
-              ["P/E", keyStats.pe],
+              ["P/E (provider/TTM)", keyStats.pe],
+              ["P/E (last FY)", fiscalPe],
               ["EPS", keyStats.eps],
               ["Dividend yield", keyStats.dividendYield],
             ] as const

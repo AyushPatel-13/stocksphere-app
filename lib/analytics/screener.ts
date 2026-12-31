@@ -1,4 +1,5 @@
 import type { WatchlistRow } from "../services/watchlistRows";
+import { fiscalYearPe, marketCapFromShares } from "../services/valuation";
 
 /**
  * Stock screener rules. Pure and transparent: every result carries the
@@ -44,12 +45,11 @@ export function deriveFundamentals(
   price: number | null,
   f: { sector: string | null; sharesOutstanding: number | null; netIncomeFy: number | null } | undefined
 ): Required<RowFundamentals> {
-  const priced = typeof price === "number" && price > 0 ? price : null;
-  const marketCap = priced !== null && f?.sharesOutstanding ? Math.round(priced * f.sharesOutstanding) : null;
+  const marketCap = marketCapFromShares(price, f?.sharesOutstanding);
   return {
     sector: f?.sector ?? null,
     marketCap,
-    pe: marketCap !== null && f?.netIncomeFy && f.netIncomeFy > 0 ? marketCap / f.netIncomeFy : null,
+    pe: fiscalYearPe(marketCap, f?.netIncomeFy),
   };
 }
 

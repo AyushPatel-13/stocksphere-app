@@ -1,4 +1,5 @@
 import type { YahooDividends, YahooFundamentals } from "../apis/yahooFundamentals";
+import { fiscalYearPe, marketCapFromShares } from "./valuation";
 
 /**
  * The valuation figures on a stock page, each with where it came from.
@@ -48,9 +49,11 @@ export function buildKeyStats(input: {
   const yahoo = input.yahoo && mismatch ? { ...input.yahoo, epsTtm: null } : input.yahoo;
   const priced = positive(price);
 
+  const shareCount = yahoo?.sharesOutstanding;
+  const cap = marketCapFromShares(price, shareCount?.value);
   const marketCap: Sourced =
-    priced && yahoo?.sharesOutstanding
-      ? { value: Math.round(price * yahoo.sharesOutstanding.value), source: `Price × shares outstanding (Yahoo, shares as of ${yahoo.sharesOutstanding.asOf})` }
+    cap !== null && shareCount
+      ? { value: cap, source: `Price × shares outstanding (Yahoo, shares as of ${shareCount.asOf})` }
       : null;
 
   const eps: Sourced = positive(provider?.eps)
@@ -77,6 +80,20 @@ export function buildKeyStats(input: {
       : null;
 
   return { marketCap, eps, pe, dividendYield };
+}
+
+/** The FY ratio shown alongside, never substituted for, the provider/TTM figure. */
+export function buildFiscalYearPe(marketCap: Sourced, yahoo: YahooFundamentals | null, currency: string | null): Sourced {
+  const income = yahoo?.netIncomeFy;
+  if (!income || !currency || income.currency !== currency) return null;
+  const value = fiscalYearPe(marketCap?.value, income.value);
+  return value === null ? null : { value, source: `Market cap ÷ net income (Yahoo, FY ending ${income.asOf})` };
+}
+
+/** Upstox's ratio period is not specified in the normalized input. Finnhub is TTM. */
+export function peBasis(pe: Sourced): "TTM" | "Provider-reported" | null {
+  if (!pe) return null;
+  return pe.source === "Price ÷ EPS (TTM)" || pe.source === "Finnhub" ? "TTM" : "Provider-reported";
 }
 
 /**
