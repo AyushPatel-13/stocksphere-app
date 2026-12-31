@@ -6,6 +6,7 @@ import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import IndicesBar from "@/components/IndicesBar";
 import { Change, StockAvatar, toneClass } from "@/components/Markets/StockBits";
 import RecentlyViewed from "@/components/Markets/RecentlyViewed";
+import MarketBreadth from "@/components/Markets/MarketBreadth";
 import {
   EmptyState,
   PageHeader,
@@ -46,6 +47,8 @@ type Mover = {
 
 type MoversData = {
   universe: string;
+  expectedStocks: number;
+  reportedStocks: number;
   advancing: number;
   declining: number;
   unchanged: number;
@@ -254,7 +257,7 @@ export default function PersonalDashboard({ top, eyebrow = "Dashboard" }: { top?
     lists.status === "ready" && !quotesLoading && movers.status !== "loading"
       ? buildBriefing(
           {
-            breadth: moversData ? { universe: "NIFTY 50", advancing: moversData.advancing, declining: moversData.declining, unchanged: moversData.unchanged } : null,
+            breadth: moversData ? { universe: "NIFTY 50", advancing: moversData.advancing, declining: moversData.declining, unchanged: moversData.unchanged, expectedStocks: moversData.expectedStocks } : null,
             topGainer: moversData?.gainers[0] ?? null,
             topLoser: moversData?.losers[0] ?? null,
             watchlist: watchlist.map((symbol) => ({ symbol, changePercent: quotes[symbol]?.changePercent ?? null })),
@@ -482,7 +485,8 @@ export default function PersonalDashboard({ top, eyebrow = "Dashboard" }: { top?
         </>
       )}
 
-      <SectionTitle aside="NIFTY 50 · Upstox">Biggest movers</SectionTitle>
+      <SectionTitle aside="NIFTY 50">Biggest movers</SectionTitle>
+      {moversData && <MarketBreadth summary={moversData} />}
       <Panel>
         {movers.status === "loading" ? (
           <SkeletonRows />

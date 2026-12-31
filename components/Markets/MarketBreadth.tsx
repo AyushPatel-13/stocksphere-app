@@ -1,7 +1,7 @@
 import type { MarketMoversSummary } from "@/lib/services/marketMovers";
 
 /** Display coverage before interpreting a ranking from a partial basket. */
-export default function MarketBreadth({ summary }: { summary: MarketMoversSummary }) {
+export default function MarketBreadth({ summary }: { summary: Pick<MarketMoversSummary, "expectedStocks" | "reportedStocks" | "advancing" | "declining" | "unchanged"> }) {
   const { expectedStocks, reportedStocks, advancing, declining, unchanged } = summary;
   // A CDN can briefly serve the old payload during a rolling deployment.
   if (!Number.isInteger(expectedStocks) || expectedStocks <= 0 ||
