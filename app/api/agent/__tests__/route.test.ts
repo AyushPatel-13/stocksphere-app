@@ -121,6 +121,34 @@ function fakeWorkflow(answerFor: (userId: string) => string | null) {
   return { impl, calls };
 }
 
+test("cache distinguishes opposite financial questions and creates a fresh conversation on repeat", async () => {
+  const { access, calls } = fakeAccess();
+  const question = "route cache regression: P/E < 15";
+  const a = await (await POST(makeRequest({ message: question }), undefined, access, fakeRun)).json();
+  const b = await (await POST(makeRequest({ message: "route cache regression: P/E > 15" }), undefined, access, fakeRun)).json();
+  const repeated = await (await POST(makeRequest({ message: question }), undefined, access, fakeRun)).json();
+  assert.notEqual(a.answer, b.answer);
+  assert.equal(repeated.answer, a.answer);
+  assert.notEqual(repeated.conversationId, a.conversationId);
+  assert.equal(calls.length, 2);
+});
+
+test("explicit workflow targets and verified users cannot collide in the cache", async () => {
+  const wf = fakeWorkflow((id) => `research for ${id}`);
+  const access: AgentAccess = {
+    verifyToken: async (token) => token,
+    takeSlot: async () => ({ ok: true, shared: true }),
+  };
+  const message = "explicit cache target regression";
+  const ask = (query: string, token: string) => POST(makeRequest({ message, workflow: { type: "research", query } }, token), undefined, access, fakeRun, wf.impl);
+  await ask("TCS", "cache-user-a");
+  await ask("INFY", "cache-user-a");
+  const b = await (await ask("TCS", "cache-user-b")).json();
+  await ask("TCS", "cache-user-a");
+  assert.equal(b.answer, "research for cache-user-b");
+  assert.equal(wf.calls.length, 3);
+});
+
 test("a research question runs as a workflow for the verified account", async () => {
   const { access } = fakeAccess();
   const wf = fakeWorkflow(() => "research note");

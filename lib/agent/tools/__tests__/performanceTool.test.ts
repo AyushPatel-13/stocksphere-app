@@ -99,15 +99,18 @@ const answer = (text: string, warnings: string[] = []): AgentResponse => ({ answ
 test("repeat questions are answered from the cache until it expires; partial answers aren't cached", () => {
   let clock = 0;
   const cache = createAnswerCache(() => clock);
-  assert.equal(normaliseQuestion("  What's the PRICE of TCS?? "), "what s the price of tcs");
+  assert.equal(normaliseQuestion("  What's the PRICE of TCS?? "), "What's the PRICE of TCS??");
 
-  cache.set("Price of TCS?", answer("₹2,460.90"));
-  assert.equal(cache.get("price of tcs")?.answer, "₹2,460.90");
+  const query = { userId: "test-user", message: "Price of TCS?", workflow: null };
+  cache.set(query, answer("₹2,460.90"));
+  assert.equal(cache.get(query)?.answer, "₹2,460.90");
+  assert.equal(cache.get({ ...query, message: "price of tcs" }), null);
   clock = ANSWER_TTL_MS + 1;
-  assert.equal(cache.get("price of tcs"), null);
+  assert.equal(cache.get(query), null);
 
-  cache.set("compare", answer("partial", ["Stopped gathering data"]));
-  assert.equal(cache.get("compare"), null);
+  const partial = { ...query, message: "compare" };
+  cache.set(partial, answer("partial", ["Stopped gathering data"]));
+  assert.equal(cache.get(partial), null);
 });
 
 /* ------------------------------------------------------------ provider errors */
