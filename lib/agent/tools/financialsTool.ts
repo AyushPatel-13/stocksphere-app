@@ -4,7 +4,7 @@ import { getFinancials } from "@/lib/services/financials";
 import { getMarketQuote } from "@/lib/providers/market.provider";
 import { fiftyTwoWeekRange, getHistory, resolveAsset } from "@/lib/services/history";
 import { getYahooDividends, getYahooFundamentals, type YahooDividends, type YahooFundamentals } from "@/lib/apis/yahooFundamentals";
-import { buildKeyStats, formatMarketCap } from "@/lib/services/keyStats";
+import { buildFiscalYearPe, buildKeyStats, formatMarketCap, peBasis } from "@/lib/services/keyStats";
 import { ToolDefinition, FinancialMetrics, okResult, failResult } from "../types";
 
 // Note: lib/services/financials.ts routes Indian symbols (.NS/.BSE) through
@@ -60,7 +60,7 @@ function hasAnyMetric(metrics: FinancialMetrics): boolean {
 export const financialsTool: ToolDefinition<FinancialsToolArgs, EnrichedFinancials> = {
   name: "get_financials",
   description:
-    "Key metrics for a stock ticker: market cap (in the stock's own currency), P/E, earningsYieldPct (100 divided by positive P/E), EPS (TTM), dividend yield, 52-week high/low, P/B, ROE, ROA, ROCE, EV/EBITDA, with a `sources` entry saying where each figure came from. null means unavailable — say so, never zero.",
+    "Key metrics for a stock ticker: market cap (in the stock's own currency), P/E (pe, with peBasis), last fiscal-year P/E (peFy, with FY date in sources.peFy), earningsYieldPct (100 divided by positive pe, not peFy), EPS (TTM), dividend yield, 52-week high/low, P/B, ROE, ROA, ROCE, EV/EBITDA, with a `sources` entry saying where each figure came from. null means unavailable — say so, never zero.",
   parameters: {
     type: "object",
     properties: {
@@ -75,7 +75,7 @@ export const financialsTool: ToolDefinition<FinancialsToolArgs, EnrichedFinancia
   async execute({ symbol }) {
     try {
       const enriched = await getEnrichedFinancials(symbol);
-      if (!enriched || !hasAnyMetric(enriched)) {
+      if (!enriched || (!hasAnyMetric(mapFinancialMetrics(enriched)) && enriched.peFy === null)) {
         return failResult(SOURCE);
       }
       return okResult(enriched, SOURCE);
@@ -90,10 +90,13 @@ export const financialsTool: ToolDefinition<FinancialsToolArgs, EnrichedFinancia
 export type EnrichedFinancials = FinancialMetrics & {
   currency: string | null;
   earningsYieldPct: number | null;
+  peBasis: "TTM" | "Provider-reported" | null;
+  /** Independently calculated using same-currency last fiscal-year net income. */
+  peFy: number | null;
   /** Market cap as the market quotes it (₹ lakh crore / crore, $T / $B) — quote this. */
   marketCapDisplay: string | null;
   /** Where each non-null metric came from, so the answer can cite it. */
-  sources: Partial<Record<keyof FinancialMetrics, string>>;
+  sources: Partial<Record<keyof FinancialMetrics | "peFy", string>>;
 };
 
 export type EnrichDeps = {
@@ -144,7 +147,7 @@ export async function getEnrichedFinancials(symbol: string, deps: EnrichDeps = d
   // the stock's currency or divided into its price, so it is left out.
   const currencyMismatch = !!(quote?.currency && fundamentals?.currency && quote.currency !== fundamentals.currency);
   const yahoo = fundamentals && currencyMismatch ? { ...fundamentals, epsTtm: null } : fundamentals;
-  const stats = buildKeyStats({ price: quote?.price ?? null, provider: base, providerName, yahoo, dividends });
+  const stats = buildKeyStats({ price: quote?.price ?? null, provider: base, providerName, yahoo, dividends, currency: quote?.currency });
 
   const sources: EnrichedFinancials["sources"] = {};
   for (const key of Object.keys(base) as (keyof FinancialMetrics)[]) {
@@ -152,7 +155,9 @@ export async function getEnrichedFinancials(symbol: string, deps: EnrichDeps = d
   }
 
   const currency = quote?.currency ?? fundamentals?.currency ?? null;
-  const result: EnrichedFinancials = { ...base, currency, marketCapDisplay: null, earningsYieldPct: null, sources };
+  const fiscal = buildFiscalYearPe(stats.marketCap, fundamentals, quote?.currency ?? null);
+  const result: EnrichedFinancials = { ...base, currency, marketCapDisplay: null, earningsYieldPct: null, peBasis: peBasis(stats.pe), peFy: fiscal?.value ?? null, sources };
+  if (fiscal) sources.peFy = fiscal.source;
   // Provider market caps (Finnhub: millions) are never mixed with computed ones.
   result.marketCap = stats.marketCap?.value ?? null;
   if (stats.marketCap) {
@@ -165,6 +170,11 @@ export async function getEnrichedFinancials(symbol: string, deps: EnrichDeps = d
       result[key] = stats[key]!.value;
       sources[key] = stats[key]!.source;
     }
+  }
+  // Non-positive provider P/E is not a valid valuation ratio.
+  if (!stats.pe) {
+    result.pe = null;
+    delete sources.pe;
   }
   if (result.week52High === null && result.week52Low === null && range) {
     result.week52High = range.high;

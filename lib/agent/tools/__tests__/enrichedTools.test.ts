@@ -32,6 +32,19 @@ test("financials: provider ratios kept, gaps filled from real data, each with a 
   assert.equal(f.currency, "INR");
 });
 
+test("financials: reports last-FY P/E separately from the provider ratio and refuses mixed currencies", async () => {
+  const fundamentals = { epsTtm: null, sharesOutstanding: { value: 5e7, asOf: "2026-09-30" }, netIncomeFy: { value: 2e8, asOf: "2026-03-31", currency: "INR" }, currency: "INR" };
+  const input = deps({ quote: async () => ({ price: 100, currency: "INR" }), fundamentals: async () => fundamentals });
+  const result = (await getEnrichedFinancials("TCS.NS", input))!;
+  assert.equal(result.pe, 18.46);
+  assert.equal(result.peBasis, "Provider-reported");
+  assert.equal(result.peFy, 25);
+  assert.match(result.sources.peFy!, /FY ending 2026-03-31/);
+  const mismatch = (await getEnrichedFinancials("TCS.NS", deps({ quote: input.quote, fundamentals: async () => ({ ...fundamentals, netIncomeFy: { ...fundamentals.netIncomeFy, currency: "USD" } }) })))!;
+  assert.equal(mismatch.peFy, null);
+  assert.equal(mismatch.sources.peFy, undefined);
+});
+
 test("financials: a Finnhub market cap (in millions) is never passed through", async () => {
   const f = (await getEnrichedFinancials("AAPL", deps({ financials: async () => ({ marketCap: 5_036_000 }), quote: async () => ({ price: 342.94, currency: "USD" }), fundamentals: async () => null })))!;
   assert.equal(f.marketCap, null);
