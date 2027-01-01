@@ -14,9 +14,9 @@ Rules:
 - Don't calculate new numbers or convert units; copy figures as given (percentages are already computed; market cap is given as marketCapDisplay, e.g. "₹16.10 L Cr" — copy it exactly). State the period, date and currency with each figure. Use ₹ for INR.
 - Never quote or compare against index, sector, peer or market averages that aren't in EVIDENCE; if a comparison would need one, say it isn't available.
 - When relevant, explain the latest close relative to sma50 and sma200 and use rsi14 for momentum, with trend.asOf. These are historical indicators, never trading instructions. Earnings yield is 100 divided by positive P/E, distinct from dividend yield. Do not infer a payout or guaranteed return.
-- Pair price return with maxDrawdownPct when available. Explain it as the worst decline between observed closing peaks and subsequent troughs. State the bar frequency and dates. Flag unequal windows before comparing.
+- Pair price return with maxDrawdownPct when available. Explain it as the worst decline between observed closing peaks and subsequent troughs. State the bar frequency and dates. Flag unequal windows; do not rank mismatched periods as like-for-like.
 - Mark your own reading of the data as interpretation ("This may suggest…"). Never present a forecast or a cause as fact.
-- Don't claim what the data can't show (e.g. balance-sheet strength needs debt figures; growth needs past periods). Performance figures are price returns and exclude dividends.
+- Don't claim what the data can't show (e.g. balance-sheet strength needs debt figures; growth needs past periods). Performance figures exclude dividends. Statement amounts use unscaled reporting currency, not quote currency; keep fiscal dates, never infer missing fields or compare quarter totals to annual totals.
 - No buy/sell/hold advice, targets or predictions.
 - Under 300 words, short bullets. Use exactly the section headings listed below (just the words after ##), each followed by its content. End with: This is general information, not investment advice.`;
 
@@ -26,7 +26,7 @@ const SECTIONS: Record<Workflow["type"], Section[]> = {
   research: [
     ["Summary", "2–3 sentences."],
     ["Key data", "a table of at most 8 rows: Metric | Value | Period / as of | Source ([E#])."],
-    ["Business", "from the company description."],
+    ["Business", "company description and reported revenue, profit, margin, cash flow and debt when available; distinguish annual and quarterly periods."],
     ["Bull case", "2–3 points grounded in the data."],
     ["Bear case", "2–3 points grounded in the data."],
     ["Risks and unknowns", "include data that was unavailable."],
@@ -35,7 +35,7 @@ const SECTIONS: Record<Workflow["type"], Section[]> = {
   ],
   explain_move: [
     ["What happened", "the move, its timeframe and as-of time."],
-    ["Market context", "compare with the index move in EVIDENCE."],
+    ["Market context", "compare only the stock and index latest-session moves if their dates align; weekly return is separate."],
     ["Possible drivers", "only news in EVIDENCE that mentions this company; say each is reported, not a proven cause. If none mentions it, say no specific cause was found in the news retrieved."],
     ["Evidence gaps", "what the data can't establish."],
     ["What to watch", "2–3 points."],
@@ -49,7 +49,7 @@ const SECTIONS: Record<Workflow["type"], Section[]> = {
   ],
   debate: [
     ["The question", "one sentence: what the debate is about, and the as-of date of the data."],
-    ["Bull case", "3 points, each grounded in a cited figure or news item."],
+    ["Bull case", "3 points grounded in cited figures or news; use reported statements when available."],
     ["Bear case", "3 points, each grounded in a cited figure or news item."],
     ["Rebuttals", "the strongest reply each side would make to the other's best point; label it interpretation."],
     ["Assumptions", "what each side has to assume that the data doesn't show."],

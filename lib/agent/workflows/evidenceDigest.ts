@@ -12,6 +12,10 @@ const labels: Record<string, string> = {
   totalValue: "Priced holdings value", totalInvested: "Invested (priced holdings)", totalPnl: "P/L (priced holdings)",
   totalPnlPct: "P/L (%)", top3WeightPct: "Top 3 weight (%)", effectiveHoldings: "Effective holdings",
   symbol: "Symbol", weightPct: "Weight (%)", pnlPct: "P/L (%)", priceAsOf: "Price as of",
+  fiscalEnd: "Fiscal end", reportingCurrency: "Reporting currency", revenue: "Revenue", grossProfit: "Gross profit",
+  operatingIncome: "Operating income", netIncome: "Net income", totalDebt: "Total debt", cash: "Cash",
+  operatingCashFlow: "Operating cash flow", freeCashFlow: "Free cash flow", netMarginPct: "Net margin (%)",
+  previousFiscalEnd: "Previous fiscal end", revenueGrowthPct: "Revenue growth (%)", netIncomeGrowthPct: "Net income growth (%)",
   asOf: "As of", headline: "Headline", publishedAt: "Published",
 };
 
@@ -42,6 +46,14 @@ function figures(data: unknown): string[] {
   if (Array.isArray(data)) return data.slice(0, 10).map(fields).filter(Boolean);
   const row = record(data);
   if (!row) return [];
+  if (typeof row.reportingCurrency === "string") {
+    return [fields(row) + " · Amounts in unscaled reported currency units", ...(["annual", "quarterly"] as const).flatMap(kind => {
+      const period = record(row[kind]);
+      if (!period) return [];
+      const growth = fields(period.yearOverYear);
+      return [kind + ": " + fields(period), ...(growth ? ["Year-over-year: " + growth] : [])];
+    })].filter(Boolean);
+  }
   const groups = Array.isArray(row.byCurrency) ? row.byCurrency : [];
   if (groups.length) {
     return groups.slice(0, 10).flatMap(group => {
@@ -70,8 +82,8 @@ function sourceLink(url: string | null | undefined): string {
   return " ([link](" + url + "))";
 }
 
-export function evidenceDigest(evidence: Evidence[], missing: string[]): string {
-  const lines = ["StockSphere AI couldn't write the note right now (the AI service is busy). Here are the retrieved records, without an AI interpretation.", ""];
+export function evidenceDigest(evidence: Evidence[], missing: string[], reason?: string): string {
+  const lines = [(reason ?? "StockSphere AI couldn't write the note right now (the AI service is busy).") + " Here are the retrieved records, without an AI interpretation.", ""];
   for (const e of evidence) {
     const when = e.asOf ? "as of " + plain(e.asOf) : "fetched " + plain(e.fetchedAt);
     lines.push("**" + plain(e.title) + "**", ...figures(e.data).map(line => "- " + line),

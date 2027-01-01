@@ -21,7 +21,7 @@ import type { ToolResult } from "./types";
 export type ToolEvidence = { tool: string; input: Record<string, unknown>; ok: boolean; data: unknown };
 
 const MAX_LINKS = 6;
-const SYMBOL_TOOLS = new Set(["get_price", "get_company", "get_financials", "get_news", "get_historical"]);
+const SYMBOL_TOOLS = new Set(["get_price", "get_company", "get_financials", "get_statements", "get_news", "get_historical"]);
 
 function formatTime(iso: string): string {
   const date = new Date(iso);
