@@ -29,12 +29,20 @@ try {
         }] }),
       }));
 
-      await page.goto(base + "/research", { waitUntil: "domcontentloaded" });
+      await page.goto(base + "/research", { waitUntil: "load" });
       await page.getByRole("heading", { name: "StockSphere AI" }).waitFor();
-      // Wait for interactive hydration using the menu and search controls.
+      // SSR can render the menu before React hydrates. Wait for loading and
+      // retry only if the first click demonstrably did not toggle it.
       const menu = page.getByRole("button", { name: width < 1280 ? "Open menu" : "More", exact: true });
+      const allPages = page.getByRole("navigation", { name: "All pages" });
       await menu.click();
-      await page.getByRole("navigation", { name: "All pages" }).waitFor();
+      try {
+        await allPages.waitFor({ timeout: 3000 });
+      } catch (error) {
+        if (await menu.getAttribute("aria-expanded") !== "false") throw error;
+        await menu.click();
+        await allPages.waitFor();
+      }
       assert.equal(await page.getByRole("navigation", { name: "All pages" }).getByRole("link", { name: /research/i }).count(), 1);
       await page.keyboard.press("Escape");
       await page.getByRole("navigation", { name: "All pages" }).waitFor({ state: "hidden" });
@@ -72,6 +80,8 @@ try {
       assert.ok(dimensions.document <= dimensions.viewport + 1, "Unexpected horizontal page overflow: " + JSON.stringify(dimensions));
       console.log("PASS research, menu and search at " + width + "px");
     } catch (error) {
+      console.error("Viewport " + width + "px failed; URL: " + page.url());
+      console.error((await page.locator("body").innerText()).slice(0, 3000));
       await page.screenshot({ path: "mobile-failure-" + width + ".png", fullPage: true });
       throw error;
     } finally {
