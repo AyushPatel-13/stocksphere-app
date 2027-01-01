@@ -229,7 +229,7 @@ function TopMovers() {
 /* ------------------------------------------------------------------ */
 
 function YourInvestments() {
-  const [auth, setAuth] = useState<"loading" | "signed-out" | "signed-in">("loading");
+  const [auth, setAuth] = useState<"loading" | "signed-out" | "signed-in" | "error">("loading");
   const [rows, setRows] = useState<HoldingRow[]>([]);
 
   useEffect(() => {
@@ -249,7 +249,7 @@ function YourInvestments() {
         setAuth("signed-in");
       })
       .catch(() => {
-        if (!cancelled) setAuth("signed-out");
+        if (!cancelled) setAuth("error");
       });
 
     return () => {
@@ -268,6 +268,8 @@ function YourInvestments() {
 
       <div className="rounded-2xl border border-[#222] bg-[#111] p-5">
         {auth === "loading" && <div className="h-36 animate-pulse rounded-xl bg-[#161616]" />}
+
+        {auth === "error" && <p role="status" className="py-4 text-center text-sm text-[#aaa]">Your investments couldn&apos;t be loaded right now.</p>}
 
         {auth === "signed-out" && (
           <div className="py-4 text-center">
