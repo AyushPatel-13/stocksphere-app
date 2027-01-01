@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect } from "react";
+import { useEffect, useRef } from "react";
 
 import type { UseAgentChat } from "@/lib/agent/client/useAgentChat";
 import AgentHeader from "./AgentHeader";
@@ -29,6 +29,7 @@ export default function AgentPanel({
   symbol: string | null;
   chat: UseAgentChat;
 }) {
+  const panelRef = useRef<HTMLElement>(null);
   const { messages, isSending, failure, inputLimit, send, retry, reset, answerConsent } = chat;
 
   useEffect(() => {
@@ -42,14 +43,18 @@ export default function AgentPanel({
     return () => window.removeEventListener("keydown", handleKeyDown);
   }, [open, onClose]);
 
-  // Move focus to the composer on open so the keyboard is ready, without
-  // locking focus there.
+  // Keep keyboard focus in the open panel without summoning the phone keyboard.
   useEffect(() => {
     if (!open) return;
 
     const trigger = document.activeElement;
     const id = window.setTimeout(() => {
-      document.getElementById("agent-input")?.focus();
+      // On touch screens an unsolicited keyboard obscures the research.
+      if (window.matchMedia("(pointer: coarse)").matches) {
+        panelRef.current?.focus({ preventScroll: true });
+      } else {
+        document.getElementById("agent-input")?.focus();
+      }
     }, 50);
 
     return () => {
@@ -60,11 +65,13 @@ export default function AgentPanel({
 
   return (
     <aside
+      ref={panelRef}
       aria-label="StockSphere AI assistant"
+      tabIndex={-1}
       aria-hidden={!open}
       inert={!open}
       className={[
-        "fixed inset-y-0 right-0 z-[100] flex w-full flex-col",
+        "fixed right-0 top-0 z-[100] flex h-dvh w-full max-w-full flex-col pb-[env(safe-area-inset-bottom)] pt-[env(safe-area-inset-top)]",
         "border-l border-[#222] bg-[#0a0a0a] shadow-2xl md:w-[440px]",
         "motion-reduce:transition-none transition-transform duration-300 ease-out will-change-transform",
         open ? "translate-x-0" : "translate-x-full",

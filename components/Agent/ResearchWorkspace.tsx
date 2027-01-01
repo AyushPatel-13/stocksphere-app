@@ -31,10 +31,10 @@ export default function ResearchWorkspace() {
         </button>
       </div>
       <div className="grid items-start gap-5 lg:grid-cols-[minmax(0,1fr)_320px]">
-        <div className="lg:col-start-2 lg:row-start-1">
+        <div className="min-w-0 lg:col-start-2 lg:row-start-1">
           <ResearchBuilder onRun={runGuidedResearch} disabled={!signedIn || chat.isSending} />
         </div>
-        <section ref={conversation} tabIndex={-1} aria-label="Research conversation" className="flex h-[min(760px,calc(100dvh-13rem))] min-h-[420px] min-w-0 flex-col overflow-hidden rounded-2xl border border-white/10 bg-[#0c1012] focus-visible:ring-2 focus-visible:ring-emerald-400 lg:col-start-1 lg:row-span-2 lg:row-start-1">
+        <section ref={conversation} tabIndex={-1} aria-label="Research conversation" className="flex h-[min(760px,calc(100dvh-9rem))] min-h-[480px] lg:h-[min(760px,calc(100dvh-13rem))] lg:min-h-[420px] min-w-0 flex-col overflow-hidden rounded-2xl border border-white/10 bg-[#0c1012] focus-visible:ring-2 focus-visible:ring-emerald-400 lg:col-start-1 lg:row-span-2 lg:row-start-1">
           {!signedIn && (
             <div className="flex flex-wrap items-center justify-between gap-3 border-b border-emerald-400/15 bg-emerald-400/5 px-4 py-3 text-sm text-gray-300">
               <span>Sign in to ask questions and run research.</span>

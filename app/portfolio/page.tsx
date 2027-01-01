@@ -163,8 +163,8 @@ export default function PortfolioPage() {
         <MarketsNav />
 
         {/* Summary */}
-        <section className="mb-6 rounded-2xl border border-[#222] bg-[#111] p-5 sm:p-6">
-          <div className="flex items-start justify-between gap-4">
+        <section className="mb-6 rounded-2xl border border-[#222] bg-[#111] p-4 sm:p-6">
+          <div className="flex flex-wrap items-start justify-between gap-3">
             <p className="text-xs font-semibold uppercase tracking-[0.08em] text-[#888]">
               Holdings ({count})
             </p>
@@ -192,7 +192,7 @@ export default function PortfolioPage() {
           ) : (
             totals.map((total) => (
               <div key={total.currency} className="mt-2">
-                <p className="text-[28px] font-semibold tabular-nums tracking-tight">
+                <p className="break-words text-2xl font-semibold tabular-nums tracking-tight sm:text-[28px]">
                   {formatMoney(total.current, total.currency)}
                 </p>
                 <dl className="mt-4 grid grid-cols-1 gap-4 border-t border-[#1f1f1f] pt-4 text-sm sm:grid-cols-3">
@@ -289,7 +289,7 @@ export default function PortfolioPage() {
         )}
 
         {count > 0 && (
-          <div className="overflow-x-auto rounded-2xl border border-[#222] bg-[#111]">
+          <div role="region" aria-label="Holdings table" tabIndex={0} className="max-w-full overflow-x-auto overscroll-x-contain rounded-2xl border border-[#222] bg-[#111]">
             <table className="w-full text-sm">
               <thead className="border-b border-[#222] bg-[#0f0f0f] text-xs text-[#888]">
                 <tr>
@@ -405,7 +405,7 @@ export default function PortfolioPage() {
                             setEditing(view.id);
                           }}
                           aria-label={`Edit ${view.symbol}`}
-                          className="rounded-lg p-2 text-[#666] opacity-100 transition-colors hover:bg-[#1c1c1c] hover:text-white sm:opacity-0 sm:group-hover:opacity-100 sm:focus-visible:opacity-100"
+                          className="inline-flex min-h-11 min-w-11 items-center justify-center rounded-lg p-2 text-gray-400 transition-colors hover:bg-[#1c1c1c] hover:text-white"
                         >
                           ✎
                         </button>
@@ -413,7 +413,7 @@ export default function PortfolioPage() {
                           type="button"
                           onClick={() => remove(view)}
                           aria-label={`Remove ${view.symbol}`}
-                          className="rounded-lg p-2 text-[#666] opacity-100 transition-colors hover:bg-[#2a1414] hover:text-[#f87171] sm:opacity-0 sm:group-hover:opacity-100 sm:focus-visible:opacity-100"
+                          className="inline-flex min-h-11 min-w-11 items-center justify-center rounded-lg p-2 text-gray-400 transition-colors hover:bg-[#2a1414] hover:text-[#f87171]"
                         >
                           ✕
                         </button>

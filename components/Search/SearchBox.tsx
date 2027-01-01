@@ -80,6 +80,7 @@ function recentAsResults(assets: RecentlyViewedAsset[]): SearchResult[] {
 
 export default function SearchBox({
   variant = "hero",
+  inlineResults = false,
   autoFocus = false,
   onNavigate,
   onSelect,
@@ -95,6 +96,8 @@ export default function SearchBox({
   describedBy,
 }: {
   variant?: "hero" | "compact";
+  /** Keep results in the normal flow inside a scrollable search dialog. */
+  inlineResults?: boolean;
   autoFocus?: boolean;
   /** Called after a result is opened (e.g. to close a modal). */
   onNavigate?: () => void;
@@ -324,7 +327,7 @@ export default function SearchBox({
       </div>
 
       {expanded && (
-        <div className="absolute left-0 right-0 top-full z-50 mt-2 overflow-hidden rounded-2xl border border-[#222] bg-[#111] text-left shadow-2xl">
+        <div className={`${inlineResults ? "relative" : "absolute left-0 right-0 top-full z-50"} mt-2 overflow-hidden rounded-2xl border border-[#222] bg-[#111] text-left shadow-2xl`}>
           {showingRecent && (
             <p className="px-4 pb-1 pt-3 text-[11px] font-semibold uppercase tracking-[0.08em] text-[#666]">Recently viewed</p>
           )}
@@ -363,14 +366,14 @@ export default function SearchBox({
           )}
 
           {list.length > 0 && status !== "error" && status !== "invalid" && (
-            <ul id={listId} role="listbox" aria-label={showingRecent ? "Recently viewed" : "Search results"} className="max-h-[60vh] overflow-y-auto py-1">
+            <ul id={listId} role="listbox" aria-label={showingRecent ? "Recently viewed" : "Search results"} className={inlineResults ? "py-1" : "max-h-[60dvh] overflow-y-auto overscroll-contain py-1"}>
               {list.map((result, index) => (
                 <li
                   key={result.id}
                   id={`${listId}-${index}`}
                   role="option"
                   aria-selected={index === active}
-                  onPointerDown={(e) => e.preventDefault()}
+                  onPointerDown={(e) => { if (e.pointerType === "mouse") e.preventDefault(); }}
                   onClick={() => go(result)}
                   onMouseMove={() => setActive(index)}
                   className={`flex cursor-pointer items-center gap-3 px-4 py-2.5 ${index === active ? "bg-[#1a1a1a]" : ""}`}

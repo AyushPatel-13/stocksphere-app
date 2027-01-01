@@ -4,7 +4,7 @@ import type { ReactNode } from "react";
 export function PageShell({ children }: { children: ReactNode }) {
   return (
     <main className="min-h-[calc(100dvh_-_114px)] xl:min-h-[calc(100dvh_-_65px)] bg-linear-to-b from-[#0a1715] via-black via-80% to-black text-white">
-      <div className="mx-auto w-full max-w-[1080px] px-4 pb-24 pt-8 sm:px-6 sm:pt-10 lg:px-8">
+      <div className="mx-auto min-w-0 w-full max-w-[1080px] px-3 sm:px-6 pb-24 pt-8 sm:pt-10 lg:px-8">
         {children}
       </div>
     </main>
@@ -58,7 +58,7 @@ export function Panel({
 }) {
   return (
     <Tag
-      className={`rounded-2xl border border-white/10 bg-[#101617] p-4 sm:p-5 ${className}`}
+      className={`min-w-0 rounded-2xl border border-white/10 bg-[#101617] p-3 sm:p-5 ${className}`}
     >
       {children}
     </Tag>
@@ -129,11 +129,11 @@ export function StatCard({
         : "text-white";
 
   return (
-    <div className="rounded-2xl border border-[#222] bg-[#111] p-4 sm:p-5">
+    <div className="min-w-0 rounded-2xl border border-[#222] bg-[#111] p-3 sm:p-5">
       <p className="text-[11px] font-medium uppercase tracking-[0.06em] text-gray-400">
         {label}
       </p>
-      <p className={`mt-2 text-xl font-semibold tracking-tight sm:text-2xl ${valueColor}`}>
+      <p className={`mt-2 break-words text-xl font-semibold tracking-tight sm:text-2xl ${valueColor}`}>
         {value}
       </p>
     </div>
