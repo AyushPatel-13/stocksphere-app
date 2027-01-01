@@ -59,6 +59,7 @@ export default function BetaNoticePage() {
             <li>You sign in with Google. We receive your name, email and profile picture from Google; your email is never shown publicly.</li>
             <li>We store what you create: your @handle and profile, watchlists, portfolio holdings, alerts, paper trades, posts, likes, reports and predictions. Profiles, posts and predictions are public; watchlists, holdings, alerts and paper trades are private to you.</li>
             <li>Data is stored in Supabase (database and sign-in). We don&apos;t sell your data or show ads.</li>
+            <li>If performance monitoring is enabled during the beta, a small sample of page loads sends loading and interaction timings with a broad page category to our hosting logs. The report contains no account ID, stock symbol, full URL, search terms or cookies; ordinary hosting request logs may still include network metadata.</li>
             <li>To delete your account and data, or to ask what we hold about you, contact the StockSphere team; we&apos;ll act on it during the beta.</li>
           </ul>
         </Section>

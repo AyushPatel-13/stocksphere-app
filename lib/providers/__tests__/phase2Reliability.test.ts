@@ -28,3 +28,16 @@ test("shared quota is opt-in, honors denial, and fails closed when enabled", asy
   assert.equal(await takeSharedProviderSlot("alpha_vantage", true, async () => true), true);
   assert.equal(await takeSharedProviderSlot("alpha_vantage", true, async () => { throw new Error("database unavailable"); }), false);
 });
+
+test("quote timing tracks successful and failed operations and bounds samples", async () => {
+  let elapsed = 0;
+  const health = createProviderObservations(() => 1000, () => elapsed);
+  assert.deepEqual(health.latencySnapshot()["Upstox"], { samples: 0, p50Ms: null, p95Ms: null });
+  await health.observe("Upstox", async () => { elapsed += 120; return 4; });
+  await health.observe("Upstox", async () => { elapsed += 300; throw Error("network"); });
+  assert.deepEqual(health.latencySnapshot()["Upstox"], { samples: 2, p50Ms: 120, p95Ms: 300 });
+  for (let n = 1; n <= 70; n++) health.record("Upstox", true, n);
+  health.record("Upstox", true, NaN);
+  assert.deepEqual(health.latencySnapshot()["Upstox"], { samples: 64, p50Ms: 38, p95Ms: 67 });
+  assert.deepEqual(health.latencySnapshot()["Yahoo chart"], { samples: 0, p50Ms: null, p95Ms: null });
+});
