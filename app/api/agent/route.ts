@@ -1,3 +1,4 @@
+import { BodyTooLargeError, readBoundedJson } from "@/lib/validation/boundedBody";
 import { answerCache } from "@/lib/agent/answerCache";
 import { NextResponse } from "next/server";
 import { z } from "zod";
@@ -21,6 +22,14 @@ export const maxDuration = 60;
 
 const MAX_MESSAGE_LENGTH = 500;
 const MAX_HISTORY_MESSAGES = 20;
+// Includes worst-case escaped JSON for the complete permitted history.
+const MAX_REQUEST_BYTES = 96 * 1024;
+
+function agentJson(body: unknown, init: ResponseInit = {}) {
+  const headers = new Headers(init.headers);
+  headers.set("Cache-Control", "private, no-store");
+  return NextResponse.json(body, { ...init, headers });
+}
 
 const historyMessageSchema = z.object({
   role: z.enum(["user", "assistant"]),
@@ -71,15 +80,19 @@ export async function POST(
   const userId = token ? await access.verifyToken(token) : null;
   if (!userId) {
     const body: AgentErrorResponse = { error: "Sign in to use StockSphere AI.", code: "SIGNED_OUT" };
-    return NextResponse.json(body, { status: 401 });
+    return agentJson(body, { status: 401 });
   }
 
   let json: unknown;
   try {
-    json = await request.json();
-  } catch {
+    json = await readBoundedJson(request, MAX_REQUEST_BYTES);
+  } catch (error) {
+    if (error instanceof BodyTooLargeError) {
+      const body: AgentErrorResponse = { error: "Request body is too large.", code: "INVALID_REQUEST" };
+      return agentJson(body, { status: 413 });
+    }
     const body: AgentErrorResponse = { error: "Invalid JSON body.", code: "INVALID_REQUEST" };
-    return NextResponse.json(body, { status: 400 });
+    return agentJson(body, { status: 400 });
   }
 
   const parsed = requestSchema.safeParse(json);
@@ -88,7 +101,7 @@ export async function POST(
       error: parsed.error.issues[0]?.message || "Invalid request body.",
       code: "INVALID_REQUEST",
     };
-    return NextResponse.json(body, { status: 400 });
+    return agentJson(body, { status: 400 });
   }
 
   // A stand-alone question asked again within a couple of minutes is answered
@@ -102,7 +115,7 @@ export async function POST(
     : null;
   const cached = cacheInput ? answerCache.get(cacheInput) : null;
   if (cached) {
-    return NextResponse.json({ ...cached, conversationId: parsed.data.conversationId ?? randomUUID() });
+    return agentJson({ ...cached, conversationId: parsed.data.conversationId ?? randomUUID() });
   }
 
   // A portfolio review sends the member's holdings to an outside AI provider.
@@ -116,13 +129,13 @@ export async function POST(
       conversationId: parsed.data.conversationId ?? randomUUID(),
       needsConsent: "portfolio",
     };
-    return NextResponse.json(body);
+    return agentJson(body);
   }
 
   // A request to open a page needs no AI answer, so it doesn't use the member's allowance.
   if (standalone && !parsed.data.workflow) {
     const navigation = await navigate(parsed.data.message, parsed.data.conversationId);
-    if (navigation) return NextResponse.json(navigation);
+    if (navigation) return agentJson(navigation);
   }
 
   const slot = await access.takeSlot(userId);
@@ -134,7 +147,7 @@ export async function POST(
           : "Too many questions in a minute. Please wait a moment and try again.",
       code: "RATE_LIMITED",
     };
-    return NextResponse.json(body, { status: 429, headers: { "Retry-After": String(slot.retryAfterSeconds) } });
+    return agentJson(body, { status: 429, headers: { "Retry-After": String(slot.retryAfterSeconds) } });
   }
 
   try {
@@ -143,11 +156,11 @@ export async function POST(
       : null;
     const result = fromWorkflow ?? (await run({ message: parsed.data.message, conversationId: parsed.data.conversationId, history: parsed.data.history }));
     if (cacheInput) answerCache.set(cacheInput, result);
-    return NextResponse.json(result);
+    return agentJson(result);
   } catch (error) {
     if (error instanceof AgentError) {
       const body: AgentErrorResponse = { error: error.message, code: error.code };
-      return NextResponse.json(body, { status: error.status });
+      return agentJson(body, { status: error.status });
     }
 
     console.error("Unhandled /api/agent error:", error);
@@ -155,6 +168,6 @@ export async function POST(
       error: "An unexpected error occurred.",
       code: "INTERNAL_ERROR",
     };
-    return NextResponse.json(body, { status: 500 });
+    return agentJson(body, { status: 500 });
   }
 }

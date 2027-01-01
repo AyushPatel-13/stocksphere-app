@@ -64,6 +64,22 @@ test("invalid JSON is 400 INVALID_REQUEST and uses no quota", async () => {
   assert.equal(calls.length, 0);
 });
 
+test("oversized bodies are 413 and never use AI quota", async () => {
+  const { access, calls } = fakeAccess();
+  const response = await POST(makeRequest({ message: "test", extra: "x".repeat(97 * 1024) }), undefined, access, fakeRun);
+  assert.equal(response.status, 413);
+  assert.equal((await response.json()).code, "INVALID_REQUEST");
+  assert.equal(calls.length, 0);
+});
+
+test("AI responses are explicitly private and not cacheable", async () => {
+  const { access } = fakeAccess();
+  for (const token of [null, TOKEN]) {
+    const response = await POST(makeRequest({ message: "private response cache header test" }, token), undefined, access, fakeRun);
+    assert.equal(response.headers.get("Cache-Control"), "private, no-store");
+  }
+});
+
 test("a missing or over-long message, or a bad history role, is 400", async () => {
   const { access } = fakeAccess();
   for (const body of [{}, { message: "a".repeat(1000) }, { message: "hi", history: [{ role: "system", content: "x" }] }]) {

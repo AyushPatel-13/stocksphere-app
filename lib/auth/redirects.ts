@@ -28,6 +28,8 @@ export function safeReturnPath(value: string | null | undefined, fallback = "/")
   }
   if (parsed.origin !== "https://stocksphere.invalid") return fallback;
   const path = parsed.pathname;
+  // Reject authority-like paths introduced by dot-segment normalization.
+  if (!path.startsWith("/") || path.startsWith("//")) return fallback;
   if (path === "/login" || path.startsWith("/login/") || path === "/onboarding" || path.startsWith("/onboarding/")) {
     return fallback;
   }
