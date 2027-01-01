@@ -1,5 +1,6 @@
 import { earningsYield } from "@/lib/services/research";
 import { z } from "zod";
+import { financialsProviderFor } from "@/lib/providers/financials";
 import { getFinancials } from "@/lib/services/financials";
 import { getMarketQuote } from "@/lib/providers/market.provider";
 import { fiftyTwoWeekRange, getHistory, resolveAsset } from "@/lib/services/history";
@@ -105,7 +106,7 @@ export type EnrichDeps = {
   yahooSymbol: (symbol: string) => string | null;
   fundamentals: (yahooSymbol: string) => Promise<YahooFundamentals | null>;
   dividends: (yahooSymbol: string) => Promise<YahooDividends | null>;
-  range52w: (symbol: string) => Promise<{ high: number; low: number } | null>;
+  range52w: (symbol: string) => Promise<{ high: number; low: number; source?: string } | null>;
 };
 
 const defaultDeps: EnrichDeps = {
@@ -119,7 +120,11 @@ const defaultDeps: EnrichDeps = {
   dividends: getYahooDividends,
   range52w: async (symbol) => {
     const asset = resolveAsset("stock", symbol);
-    return asset ? fiftyTwoWeekRange(await getHistory(asset, "1y")) : null;
+    const history = asset ? await getHistory(asset, "1y") : null;
+    const range = fiftyTwoWeekRange(history);
+    if (!history || !range) return null;
+    const reported = history.fiftyTwoWeekHigh === range.high && history.fiftyTwoWeekLow === range.low;
+    return { ...range, source: reported ? `${history.source} (provider-reported 52-week range)` : `Price history (${history.source}, observed range only)` };
   },
 };
 
@@ -141,7 +146,7 @@ export async function getEnrichedFinancials(symbol: string, deps: EnrichDeps = d
   ]);
 
   const base = raw ? mapFinancialMetrics(raw) : mapFinancialMetrics({});
-  const providerName = quote?.currency === "INR" || symbol.toUpperCase().endsWith(".NS") ? "Upstox" : "Finnhub";
+  const providerName = financialsProviderFor(symbol);
   // Some companies report in another currency than they trade in (Yahoo gives
   // Infosys's EPS in USD against an INR price). That EPS can't be quoted in
   // the stock's currency or divided into its price, so it is left out.
@@ -176,10 +181,10 @@ export async function getEnrichedFinancials(symbol: string, deps: EnrichDeps = d
     result.pe = null;
     delete sources.pe;
   }
-  if (result.week52High === null && result.week52Low === null && range) {
+  if (result.week52High === null && result.week52Low === null && range && Number.isFinite(range.high) && Number.isFinite(range.low) && range.low > 0 && range.high >= range.low) {
     result.week52High = range.high;
     result.week52Low = range.low;
-    sources.week52High = sources.week52Low = "Price history (Yahoo, last 12 months)";
+    sources.week52High = sources.week52Low = range.source ?? "Price history (observed range, provider unspecified)";
   }
   result.earningsYieldPct = earningsYield(result.pe);
   return result;

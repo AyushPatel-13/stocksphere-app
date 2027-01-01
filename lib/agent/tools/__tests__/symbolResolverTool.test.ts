@@ -91,16 +91,18 @@ test("'TCS.NS': the suffix is stripped before the Upstox search and the output s
   assert.equal(result.data?.candidates[0].symbol, "TCS.NS");
 });
 
-test("suffix stripping is case-insensitive and also handles .BSE (output is still NSE-canonical)", async () => {
+test("suffix stripping is case-insensitive and explicit BSE is preserved", async () => {
   const { search, calls } = fakeSearch([tcsRow]);
   const tool = createSymbolResolverTool(search);
 
   const lower = await tool.execute({ query: "tcs.ns" });
   const bse = await tool.execute({ query: "TCS.BSE" });
 
-  assert.deepEqual(calls, ["tcs", "TCS"]);
+  assert.deepEqual(calls, ["tcs"]);
   assert.equal(lower.data?.candidates[0].symbol, "TCS.NS");
-  assert.equal(bse.data?.candidates[0].symbol, "TCS.NS");
+  assert.equal(bse.data?.candidates[0].symbol, "TCS.BSE");
+  assert.equal(bse.data?.authoritative, false);
+  assert.equal((await tool.execute({ query: "TCS.BO" })).data?.bestMatch?.symbol, "TCS.BO");
 });
 
 test("company name 'Tata Consultancy': searched as free text and resolves to TCS.NS", async () => {

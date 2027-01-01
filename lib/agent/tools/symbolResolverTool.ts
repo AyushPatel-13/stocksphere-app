@@ -1,6 +1,6 @@
 import { z } from "zod";
 import { stocks } from "@/lib/stocks";
-import { toCanonicalIndianSymbol } from "@/lib/data/instruments/india";
+import { toCanonicalIndianSymbol, isBseListing } from "@/lib/data/instruments/india";
 import {
   searchUpstoxEquityCandidates,
   type UpstoxEquityCandidate,
@@ -52,7 +52,7 @@ export function toCanonicalSymbol(symbol: string): string {
 // same thing. Upstox's search is free-text and punctuation doesn't help it.
 // Exported for direct unit testing.
 export function stripIndianSuffix(value: string): string {
-  return value.replace(/\.(NS|BSE)$/i, "").trim();
+  return value.replace(/\.(NS|BSE|BO)$/i, "").trim();
 }
 
 /**
@@ -207,6 +207,13 @@ export function createSymbolResolverTool(
     argsSchema,
     async execute({ query }) {
       const asked = stripIndianSuffix(query);
+      if (isBseListing(query)) {
+        const symbol = query.trim().toUpperCase();
+        const candidate = { symbol, name: asked.toUpperCase() };
+        const candidates = /^[A-Z0-9&-]+$/i.test(asked) ? [candidate] : [];
+        return okResult({ query, candidates, bestMatch: candidates[0] ?? null, authoritative: false,
+          note: "Explicit BSE listing requested; not verified by NSE instrument search. Confirm with a same-listing market-data lookup." }, "User-supplied BSE ticker (unverified)");
+      }
 
       // A renamed or demerged company: its current listings, from the same
       // list the search box uses. One successor is a match; several (a

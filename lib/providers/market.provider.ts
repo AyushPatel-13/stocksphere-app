@@ -4,7 +4,7 @@ import { withPromiseDeadline } from "../utils/promiseDeadline";
 import { loadIndianQuoteBatch } from "./indianQuoteBatch";
 import { providerObservations } from "../utils/providerObservations";
 import { AssetQuote } from "../types/quote";
-import { chartToAssetQuote, yahooFallbackQuote, yahooTickerFor, type ChartQuoteLookup } from "./yahooFallback";
+import { chartToAssetQuote, yahooFallbackQuote, yahooTickerFor, isIndianListing, type ChartQuoteLookup } from "./yahooFallback";
 import { getYahooChartQuote } from "../apis/yahooChart";
 
 import { getYahooQuote } from "../apis/yahoo";
@@ -25,7 +25,7 @@ import {
 import {
   NIFTY_50_SYMBOLS,
   bareIndianSymbol,
-  isIndianEquitySymbol,
+  isBseListing,
 } from "../data/instruments/india";
 
 /**
@@ -53,16 +53,6 @@ function usableQuote(quote: AssetQuote | null): quote is AssetQuote {
 // made. The suffix test alone used to send a bare Indian ticker down the global
 // chain below (TwelveData → Alpha Vantage → Yahoo), where it is a different
 // security.
-function isIndianSymbol(
-  symbol: string
-): boolean {
-  return (
-    symbol.endsWith(".NS") ||
-    symbol.endsWith(".BSE") ||
-    isIndianEquitySymbol(symbol)
-  );
-}
-
 // The bare NSE trading symbol Upstox's instrument search expects. Shared with
 // the rest of the app so "TCS", "tcs" and "TCS.NS" cannot normalise differently
 // in different callers.
@@ -242,7 +232,8 @@ async function loadMarketQuote(
   // Unchanged, and deliberately not routed through the injectable lookups
   // above: the Indian branch resolves through Upstox, then uses the
   // equivalent Yahoo listing if Upstox cannot price it.
-  if (isIndianSymbol(symbol)) {
+  if (isBseListing(symbol)) return providerObservations.observe("Yahoo chart", () => yahooFallbackQuote(symbol, lookupChart));
+  if (isIndianListing(symbol)) {
     const upstox = await providerObservations.observe("Upstox", () => getIndianMarketQuote(symbol));
     if (upstox) return { ...upstox, source: "Upstox" };
     // Upstox down or its daily token expired: the same NSE listing from Yahoo.
@@ -260,20 +251,20 @@ async function loadMarketQuote(
   const twelve = await providerObservations.observe("Twelve Data", async () => {
     const raw = await lookupTwelve(symbol);
     const quote = raw?.close ? fromTwelveData(raw) : null;
-    return usableQuote(quote) ? quote : null;
+    return usableQuote(quote) && (!quote.symbol || quote.symbol.toUpperCase() === symbol.toUpperCase()) ? quote : null;
   });
   if (twelve) return { ...twelve, source: "Twelve Data" };
 
   const alpha = await providerObservations.observe("Alpha Vantage", async () => {
     const quote = fromAlphaVantage(await lookupAlpha(symbol));
-    return usableQuote(quote) ? quote : null;
+    return usableQuote(quote) && (!quote.symbol || quote.symbol.toUpperCase() === symbol.toUpperCase()) ? quote : null;
   });
   if (alpha) return { ...alpha, source: "Alpha Vantage" };
 
   const yahoo = await providerObservations.observe("Yahoo quote", async () => {
     const raw = await lookupYahoo(symbol);
     const quote = raw?.price ? fromYahoo(raw) : null;
-    return usableQuote(quote) ? quote : null;
+    return usableQuote(quote) && (!quote.symbol || quote.symbol.toUpperCase() === symbol.toUpperCase()) ? quote : null;
   });
   return yahoo ? { ...yahoo, source: "Yahoo" } : null;
 }

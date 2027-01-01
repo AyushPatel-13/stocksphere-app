@@ -1,3 +1,4 @@
+import { finiteNumber, nonnegativeNumber } from "./marketNumbers";
 import { HistoricalPayload, HistoricalValueRow } from "../types/historical";
 
 /**
@@ -42,11 +43,7 @@ const CANDLE_VOLUME = 5;
 const CANDLE_MIN_FIELDS = 5;
 
 function toNumberOrNull(value: unknown): number | null {
-  if (value === null || value === undefined || value === "") return null;
-
-  const num = Number(value);
-
-  return Number.isFinite(num) ? num : null;
+  return finiteNumber(value) ?? null;
 }
 
 /**
@@ -155,7 +152,7 @@ export function normalizeUpstoxCandles(
       high,
       low,
       close,
-      volume: toNumberOrNull(row[CANDLE_VOLUME]),
+      volume: nonnegativeNumber(row[CANDLE_VOLUME]) ?? null,
     });
   }
 

@@ -22,5 +22,5 @@ export async function getHistorical(
 ): Promise<HistoricalPayload | undefined> {
   const result = await fetchHistorical(symbol, range);
 
-  return result?.data;
+  return result ? { ...result.data, source: result.provider } : undefined;
 }

@@ -3,6 +3,7 @@ import { dailyTrend, earningsYield } from "@/lib/services/research";
 import Link from "next/link";
 import { Suspense, type ReactNode } from "react";
 
+import { financialsProviderFor } from "@/lib/providers/financials";
 import WatchlistButton from "../../WatchlistButton";
 import RecentSearchTracker from "@/app/RecentSearchTracker";
 import StockBoard from "@/components/Community/StockBoard";
@@ -548,7 +549,7 @@ async function StockDetails({ data, symbol, quote, company }: { data: StockPageD
   const keyStats = buildKeyStats({
     price: typeof quote?.price === "number" ? quote.price : null,
     provider: financials,
-    providerName: quote?.currency === "INR" ? "Upstox" : "Finnhub",
+    providerName: financialsProviderFor(symbol),
     currency: quote?.currency ?? null,
     yahoo: yahooFundamentals,
     dividends,

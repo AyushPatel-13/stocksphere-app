@@ -1,9 +1,8 @@
+import { finiteNumber, nonnegativeNumber } from "../../adapters/marketNumbers";
 import { NormalizedHistoricalPoint } from "../types";
 
 function toNumberOrNull(value: unknown): number | null {
-  if (value === null || value === undefined || value === "") return null;
-  const num = Number(value);
-  return Number.isFinite(num) ? num : null;
+  return finiteNumber(value) ?? null;
 }
 
 /**
@@ -45,7 +44,7 @@ export function normalizeHistorical(raw: unknown): NormalizedHistoricalPoint[] {
       high,
       low,
       close,
-      volume: toNumberOrNull(record.volume),
+      volume: nonnegativeNumber(record.volume) ?? null,
     });
   }
 

@@ -11,7 +11,7 @@ import {
   type ValueUnit,
 } from "../data/assets";
 import { GLOBAL_INDICES, INDIAN_INDICES } from "../data/instruments/indices";
-import { bareIndianSymbol, isIndianEquitySymbol } from "../data/instruments/india";
+import { bareIndianSymbol, isIndianEquitySymbol, isBseListing } from "../data/instruments/india";
 import { isValidSymbol } from "../validation/symbol";
 
 /**
@@ -117,8 +117,8 @@ export function resolveAsset(
 
   if (symbol.endsWith(".NS") || symbol.endsWith(".BO") || symbol.endsWith(".BSE") || isIndianEquitySymbol(symbol)) {
     const bare = bareIndianSymbol(symbol);
-    const yahoo = symbol.endsWith(".BO") || symbol.endsWith(".BSE") ? `${bare}.BO` : `${bare}.NS`;
-    return { type, symbol, yahoo, unit: "currency", currency: "INR", name: null, upstoxSymbol: bare };
+    const yahoo = isBseListing(symbol) ? `${bare}.BO` : `${bare}.NS`;
+    return { type, symbol, yahoo, unit: "currency", currency: "INR", name: null, upstoxSymbol: isBseListing(symbol) ? null : bare };
   }
 
   return { type, symbol, yahoo: symbol, unit: "currency", currency: "USD", name: null, upstoxSymbol: null };
@@ -278,6 +278,12 @@ export function withoutCumulativeLastBar(candles: Candle[]): Candle[] {
   return last.v >= rest * 0.8 ? [...candles.slice(0, -1), { ...last, v: null }] : candles;
 }
 
+/** A provider may omit metadata, but an explicit identity/currency conflict is never acceptable. */
+function matchesAsset(series: ChartSeries, asset: ResolvedAsset): boolean {
+  return (!series.symbol || series.symbol.toUpperCase() === asset.yahoo.toUpperCase()) &&
+    (!series.currency || asset.unit !== "currency" || !asset.currency || series.currency === asset.currency);
+}
+
 export function createHistoryLoader(deps: HistoryDeps = DEFAULT_DEPS) {
   const cache = new Map<string, { at: number; history: History }>();
   const dailyCloses = new Map<string, { at: number; close: number | null }>();
@@ -302,7 +308,7 @@ export function createHistoryLoader(deps: HistoryDeps = DEFAULT_DEPS) {
     }
     if (close === null) {
       const daily = await deps.getYahooSeries(asset.yahoo, "5d", "1d");
-      close = daily ? previousDailyClose(daily.candles, sessionStart) : null;
+      close = daily && matchesAsset(daily, asset) ? previousDailyClose(daily.candles, sessionStart) : null;
     }
     if (dailyCloses.size >= MAX_CACHE) dailyCloses.delete(dailyCloses.keys().next().value as string);
     if (close !== null) dailyCloses.set(key, { at: deps.now(), close });
@@ -317,9 +323,10 @@ export function createHistoryLoader(deps: HistoryDeps = DEFAULT_DEPS) {
 
     let series: ChartSeries | null = await deps.getYahooSeries(asset.yahoo, config.yahoo, config.interval);
     let source: History["source"] = "Yahoo";
+    if (series && !matchesAsset(series, asset)) series = null;
 
     const intraday = config.interval.endsWith("m") || config.interval.endsWith("h");
-    if ((!series || series.candles.length === 0) && asset.upstoxSymbol && !intraday) {
+    if ((!series || series.candles.length === 0) && asset.upstoxSymbol && !intraday && !asset.yahoo.endsWith(".BO") && range !== "max") {
       const candles = await deps.getUpstoxDaily(asset.upstoxSymbol, config.days);
       if (candles && candles.length > 0) {
         series = {
