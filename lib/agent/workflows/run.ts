@@ -14,6 +14,7 @@ import { ensureDisclaimer, renderCitations, serialiseEvidence, type Evidence } f
 import type { Workflow } from "./detect";
 import { analysePortfolio, type HoldingInput, type PriceInput } from "./portfolio";
 import { workflowSystemPrompt } from "./prompts";
+import { evidenceDigest } from "./evidenceDigest";
 import type { PaperCurrency, PaperPosition } from "@/lib/paper/ledger";
 
 /** The member's paper-trading account: virtual cash and positions rebuilt from their own trades. */
@@ -247,7 +248,11 @@ async function gatherMove(g: Gatherer, query: string): Promise<string | null> {
 }
 
 async function gatherCompare(g: Gatherer, queries: string[]): Promise<string | null> {
-  const resolved = (await Promise.all(queries.map((q) => resolve(g, q)))).filter((r): r is Resolved => r !== null);
+  const matches = await Promise.all(queries.map((q) => resolve(g, q)));
+  matches.forEach((match, index) => {
+    if (!match) g.missing.push(`unresolved comparison company: ${queries[index]}`);
+  });
+  const resolved = matches.filter((r): r is Resolved => r !== null);
   const unique = resolved.filter((r, i) => resolved.findIndex((x) => x.symbol === r.symbol) === i);
   if (unique.length < 2) return null;
   const [performance, ...rest] = await Promise.all([
@@ -326,12 +331,6 @@ function withNote(answer: string, note: string): string {
   return at === -1 ? `${answer}\n\n${note}` : `${answer.slice(0, at)}\n\n${note}${answer.slice(at)}`;
 }
 
-/** What the member sees if the write-up call fails: the data itself, verbatim. */
-function evidenceDigest(evidence: Evidence[]): string {
-  const lines = evidence.map((e) => `- ${e.title} — ${e.source}${e.url ? ` ([link](${e.url}))` : ""}`);
-  return ["StockSphere AI couldn't write the note right now (the AI service is busy), but here's the data it gathered:", "", ...lines].join("\n");
-}
-
 export async function runWorkflow(
   workflow: Workflow,
   question: string,
@@ -384,7 +383,7 @@ export async function runWorkflow(
   try {
     const completion = await deps.getChatCompletion(messages, [], { toolChoice: "none", deadline: started + WRITE_UP_DEADLINE_MS, longAnswer: true });
     const text = completion.content?.trim();
-    if (!text) return respond(evidenceDigest(g.evidence), ["The AI service returned an empty answer; showing the retrieved data."]);
+    if (!text) return respond(evidenceDigest(g.evidence, g.missing), ["The AI service returned an empty answer; showing the retrieved data."]);
     const report = renderCitations(text, g.evidence);
     const warnings: string[] = [];
     // The disclaimer is guaranteed here rather than trusted to the model; a
@@ -400,10 +399,15 @@ export async function runWorkflow(
     }
     if (report.removedUrls) warnings.push(`Removed ${report.removedUrls} link(s) that didn't come from a retrieved source.`);
     if (report.unknownCitations) warnings.push(`Removed ${report.unknownCitations} citation(s) to evidence that doesn't exist.`);
+    const unresolved = g.missing.filter(item => item.startsWith("unresolved comparison company:"));
+    if (unresolved.length) {
+      report.answer = withNote(report.answer, `Comparison coverage: ${unresolved.join("; ")}. Only resolved companies are included.`);
+      warnings.push("Not every requested company could be identified.");
+    }
     if (report.cited.length === 0) warnings.push("The note didn't cite its evidence; treat its figures with care.");
     return respond(report.answer, warnings);
   } catch (error) {
     if (!(error instanceof LLMError)) throw error;
-    return respond(evidenceDigest(g.evidence), ["The AI service didn't respond; showing the retrieved data instead of a written note."]);
+    return respond(evidenceDigest(g.evidence, g.missing), ["The AI service didn't respond; showing the retrieved data instead of a written note."]);
   }
 }

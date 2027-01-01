@@ -25,6 +25,7 @@ export const navigation: NavItem[] = [
   { label: "Predictions", href: "/predictions", icon: "🎯", section: "Community" },
   { label: "Theses", href: "/theses", icon: "✍️", section: "Community" },
   { label: "Trending", href: "/trending", icon: "🔥", section: "Research" },
+  { label: "AI Research", href: "/research", icon: "✦", section: "Research" },
   { label: "News", href: "/news", icon: "📰", section: "Research", primary: true },
   { label: "Screener", href: "/screener", icon: "📈", section: "Research", primary: true },
   { label: "Backtest", href: "/backtest", icon: "🧮", section: "Your money" },

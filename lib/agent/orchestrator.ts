@@ -58,6 +58,9 @@ export async function executeWithTimeout(run: () => Promise<ToolResult<unknown>>
   });
   try {
     return await Promise.race([run(), timeout]);
+  } catch {
+    // One rejected provider call must not discard the rest of the gathered evidence.
+    return { ok: false, data: null, source, fetchedAt: new Date().toISOString() };
   } finally {
     clearTimeout(timer);
   }
@@ -272,8 +275,17 @@ export async function runAgent(
           continue;
         }
 
-        result = await executeWithTimeout(() => tool.execute(validation.data), tool.name, toolTimeoutMs);
-        fetched.set(cacheKey, result);
+        const remaining = Math.min(startedAt + budgetMs, deadline - FINAL_ANSWER_RESERVE_MS) - now();
+        if (remaining <= 0) {
+          // Still reply to this tool call ID, but do not launch more upstream work.
+          result = { ok: false, data: null, source: tool.name, fetchedAt: new Date().toISOString() };
+          if (!warnings.includes("Stopped gathering data to answer in time; the answer uses what was retrieved.")) {
+            warnings.push("Stopped gathering data to answer in time; the answer uses what was retrieved.");
+          }
+        } else {
+          result = await executeWithTimeout(() => tool.execute(validation.data), tool.name, Math.min(toolTimeoutMs, remaining));
+          fetched.set(cacheKey, result);
+        }
       }
 
       toolCallTrace.push({

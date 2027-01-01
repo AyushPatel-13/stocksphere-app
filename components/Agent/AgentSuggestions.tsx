@@ -38,10 +38,12 @@ export default function AgentSuggestions({
   symbol,
   onSelect,
   disabled,
+  workspace = false,
 }: {
   symbol: string | null;
   onSelect: (question: string) => void;
   disabled?: boolean;
+  workspace?: boolean;
 }) {
   const suggestions = suggestionsFor(symbol);
 
@@ -51,7 +53,7 @@ export default function AgentSuggestions({
         {symbol ? `About ${symbol}` : "Try asking"}
       </p>
 
-      <div className="space-y-1.5">
+      <div className={workspace ? "grid gap-2 sm:grid-cols-2" : "space-y-1.5"}>
         {suggestions.map((question) => (
           <button
             key={question}

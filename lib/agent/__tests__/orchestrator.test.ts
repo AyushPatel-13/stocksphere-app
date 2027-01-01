@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { runAgent } from "../orchestrator";
+import { executeWithTimeout, runAgent } from "../orchestrator";
 import type { LLMCompletionResult } from "../types";
 
 function fakeLLM(script: LLMCompletionResult[]) {
@@ -164,4 +164,25 @@ test("the calculate tool is available to the model and its result is traced", as
   const result = await runAgent({ message: "return?" }, { getChatCompletion });
   assert.deepEqual(result.toolCalls.map((t) => [t.tool, t.ok]), [["calculate", true]]);
   assert.ok(result.sources.includes("StockSphere Calculator"));
+});
+
+
+test("a rejecting tool is reported as unavailable instead of rejecting the agent", async () => {
+  const result = await executeWithTimeout(async () => { throw new Error("provider outage"); }, "test-source", 100);
+  assert.equal(result.ok, false);
+  assert.equal(result.data, null);
+  assert.equal(result.source, "test-source");
+});
+
+test("a model tool request arriving after the gathering deadline does not start another fetch", async () => {
+  let clock = 0;
+  const getChatCompletion = async (_messages: unknown, _tools: unknown, options?: { toolChoice?: string }) => {
+    if (options?.toolChoice === "none") return { content: "Partial response.", toolCalls: null };
+    clock = 31_000;
+    return { content: null, toolCalls: [{ id: "late", name: "calculate", arguments: JSON.stringify({ operation: "sum", values: [1, 2] }) }] };
+  };
+  const result = await runAgent({ message: "calculate" }, { getChatCompletion: getChatCompletion as never, now: () => clock });
+  assert.equal(result.toolCalls[0]?.ok, false);
+  assert.equal(result.sources.length, 0);
+  assert.ok(result.warnings.some(w => w.includes("answer in time")));
 });

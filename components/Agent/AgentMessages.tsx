@@ -83,6 +83,7 @@ export default function AgentMessages({
   onSelect,
   onRetry,
   onConsent,
+  workspace = false,
 }: {
   messages: ChatMessage[];
   isSending: boolean;
@@ -91,6 +92,7 @@ export default function AgentMessages({
   onSelect: (question: string) => void;
   onRetry: () => void;
   onConsent: (allow: boolean) => void;
+  workspace?: boolean;
 }) {
   const scrollRef = useRef<HTMLDivElement>(null);
 
@@ -105,7 +107,7 @@ export default function AgentMessages({
   return (
     <div
       ref={scrollRef}
-      className="flex-1 overflow-y-auto overscroll-contain px-3.5 py-4"
+      className={`min-h-0 flex-1 overflow-y-auto overscroll-contain px-3.5 py-4 ${workspace ? "sm:px-8 sm:py-6" : ""}`}
     >
       {isEmpty ? (
         <div className="space-y-4">
@@ -124,6 +126,7 @@ export default function AgentMessages({
             symbol={symbol}
             onSelect={onSelect}
             disabled={isSending}
+            workspace={workspace}
           />
         </div>
       ) : (
