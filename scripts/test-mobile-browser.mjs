@@ -72,7 +72,11 @@ try {
       await page.getByRole("textbox", { name: "Second company" }).fill("INFY");
       assert.ok(await page.getByRole("button", { name: "Run research" }).isDisabled(), "Signed-out research must not call an AI provider");
       await report.selectOption({ label: "Portfolio review" });
-      await page.getByText(/holdings are only read after you grant permission/).waitFor();
+      await page.getByText(/holdings are only read after your permission/).waitFor();
+      await report.selectOption({ label: "My watchlist briefing" });
+      await page.getByText(/up to six saved listings/).waitFor();
+      assert.equal(await page.getByRole("textbox", { name: "Company", exact: true }).count(), 0);
+      assert.ok(await page.getByRole("button", { name: "Run research" }).isDisabled());
       const dimensions = await page.evaluate(() => ({
         viewport: document.documentElement.clientWidth,
         document: document.documentElement.scrollWidth,

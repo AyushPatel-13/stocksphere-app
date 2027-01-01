@@ -99,3 +99,16 @@ export function buildHistory(turns: AgentMessage[]): AgentMessage[] {
     content: truncate(turn.content, MAX_MESSAGE_LENGTH),
   }));
 }
+
+/** A private review ends the replayable public context. Later public turns may
+ * build fresh context, but the private question, answer and any earlier turns
+ * are never included. Failed turns are not sent back as history either. */
+export function buildPublicHistory(turns: import("./types").ChatMessage[]): AgentMessage[] {
+  let start = 0;
+  turns.forEach((turn, index) => {
+    if (turn.privateContext || turn.consent) start = index + 1;
+  });
+  return buildHistory(turns.slice(start).filter(turn => !turn.failed).map(turn => ({
+    role: turn.role, content: turn.wire ?? turn.content,
+  })));
+}

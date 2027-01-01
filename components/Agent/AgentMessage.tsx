@@ -63,7 +63,7 @@ export default function AgentMessage({
                 onClick={() => onConsent(true)}
                 className="min-h-9 rounded-lg bg-green-500 px-3.5 py-1.5 text-[12.5px] font-semibold text-black hover:bg-green-400 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-green-400"
               >
-                Allow and review my portfolio
+                {message.consent === "watchlist" ? "Allow this watchlist briefing" : "Allow this portfolio review"}
               </button>
               <button
                 type="button"

@@ -61,3 +61,12 @@ test("a same-member exact repeat is cached only within the TTL", () => {
   now += 1;
   assert.equal(cache.get(base), null);
 });
+
+test("watchlist and private responses bypass answer cache", () => {
+  const cache = createAnswerCache();
+  const watchlist: AnswerCacheInput = {...base, workflow:{type:"watchlist"}};
+  cache.set(watchlist, response);
+  assert.equal(cache.get(watchlist), null);
+  cache.set(base, {...response, personalContext:"watchlist"});
+  assert.equal(cache.get(base), null);
+});

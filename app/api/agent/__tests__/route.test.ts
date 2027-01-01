@@ -293,3 +293,47 @@ test("Zod migration rejects invalid nested requests before taking an AI slot", a
   }
   assert.equal(calls.length, 0);
 });
+
+test("watchlist scope is distinct, including in ongoing conversations, and not cached", async () => {
+  const { access, calls } = fakeAccess();
+  const wf = fakeWorkflow(userId => "watchlist for " + userId);
+  const history = [{role: "user", content: "What is PE?"}];
+  for (const body of [
+    {message:"Brief me on my watchlist", history},
+    {message:"Brief me on my watchlist", portfolioConsent:true},
+    {message:"x", workflow:{type:"watchlist"}, watchlistConsent:false},
+  ]) {
+    const res = await POST(makeRequest(body), undefined, access, fakeRun, wf.impl);
+    assert.equal((await res.json()).needsConsent, "watchlist");
+    assert.equal(res.headers.get("Cache-Control"), "private, no-store");
+  }
+  assert.deepEqual(calls, []);
+  assert.deepEqual(wf.calls, []);
+  for (let i=0; i<2; i++) {
+    const res = await POST(makeRequest({message:"Brief me on my watchlist", watchlistConsent:true, userId:"victim"}), undefined, access, fakeRun, wf.impl);
+    const json = await res.json();
+    assert.equal(json.answer, "watchlist for user-1");
+    assert.equal(json.personalContext, "watchlist");
+  }
+  assert.deepEqual(wf.calls, [{type:"watchlist", userId:"user-1"},{type:"watchlist", userId:"user-1"}]);
+  assert.equal(calls.length, 2);
+});
+
+test("portfolio requires its own consent even with watchlist approval and history", async () => {
+  const { access, calls } = fakeAccess();
+  const wf = fakeWorkflow(() => "portfolio");
+  const res = await POST(makeRequest({message:"Analyze my portfolio", watchlistConsent:true, history:[{role:"user",content:"Hello"}]}), undefined, access, fakeRun, wf.impl);
+  assert.equal((await res.json()).needsConsent, "portfolio");
+  assert.deepEqual(wf.calls, []);
+  assert.deepEqual(calls, []);
+});
+
+test("private workflow failure does not replay conversation into generic model", async () => {
+  const { access } = fakeAccess();
+  const wf = fakeWorkflow(() => null);
+  let ran = false;
+  const run = (async (input: Parameters<typeof fakeRun>[0]) => { ran = true; return fakeRun(input); }) as typeof fakeRun;
+  const res = await POST(makeRequest({message:"Brief me on my watchlist", watchlistConsent:true, history:[{role:"assistant",content:"private previous holdings"}]}), undefined, access, run, wf.impl);
+  assert.equal((await res.json()).personalContext, "watchlist");
+  assert.equal(ran, false);
+});

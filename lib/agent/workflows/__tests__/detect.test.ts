@@ -68,3 +68,9 @@ test("debate phrasings start a debate on one company, before research", () => {
   // Not one company: left to the tool loop.
   assert.equal(detectWorkflow("debate the market"), null);
 });
+
+test("watchlist briefing has a dedicated personal workflow", () => {
+  assert.deepEqual(detectWorkflow("Brief me on my watchlist"), {type:"watchlist"});
+  assert.deepEqual(detectWorkflow("review my watchlist"), {type:"watchlist"});
+  assert.equal(detectWorkflow("How do I create a watchlist?"), null);
+});

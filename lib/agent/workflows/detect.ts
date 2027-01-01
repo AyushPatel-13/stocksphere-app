@@ -15,9 +15,10 @@ export type Workflow =
   | { type: "explain_move"; query: string }
   | { type: "compare"; queries: string[] }
   | { type: "portfolio" }
+  | { type: "watchlist" }
   | { type: "debate"; query: string };
 
-export const WORKFLOW_TYPES = ["research", "explain_move", "compare", "portfolio", "debate"] as const;
+export const WORKFLOW_TYPES = ["research", "explain_move", "compare", "portfolio", "watchlist", "debate"] as const;
 
 /** Things that aren't one company: these questions belong to the tool loop. */
 const NOT_A_COMPANY =
@@ -54,6 +55,10 @@ export function detectWorkflow(message: string): Workflow | null {
     /^(?:how (?:is|are)|how's)\s+my\s+(?:portfolio|holdings|investments)\b/i.test(text)
   ) {
     return { type: "portfolio" };
+  }
+
+  if (/^(?:please\s+)?(?:brief me on|review|summari[sz]e|analy[sz]e|check)\s+my\s+watchlists?[?.!]*$/i.test(text)) {
+    return { type: "watchlist" };
   }
 
   // A debate: both sides argued from the same evidence. Checked before compare and

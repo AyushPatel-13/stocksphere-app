@@ -1,4 +1,4 @@
-import type { AgentLink } from "@/lib/types/agent";
+import type { AgentLink, PersonalContext } from "@/lib/types/agent";
 import type { AgentClientErrorCode } from "./request";
 
 /**
@@ -21,7 +21,9 @@ export interface ChatMessage {
   warnings?: string[];
   tools?: string[];
   /** Set on the notice shown before the member's own data is used; the panel offers Allow / Not now. */
-  consent?: "portfolio";
+  consent?: PersonalContext;
+  /** Do not replay this turn or earlier context to any later model. */
+  privateContext?: PersonalContext;
   /** Set on a user turn whose request failed, so the panel can offer a retry. */
   failed?: boolean;
 }

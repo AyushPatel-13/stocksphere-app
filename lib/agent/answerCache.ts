@@ -26,12 +26,12 @@ export function normaliseQuestion(message: string): string {
 
 function cacheKey(input: AnswerCacheInput): string | null {
   const { userId, message, workflow } = input;
-  if (!userId || !message.trim() || workflow?.type === "portfolio") return null;
+  if (!userId || !message.trim() || (workflow?.type === "portfolio" || workflow?.type === "watchlist")) return null;
 
   // A tuple avoids ambiguous delimiters and dependence on object property order.
   const selection = !workflow ? null : workflow.type === "compare"
     ? [workflow.type, ...workflow.queries]
-    : [workflow.type, workflow.query];
+    : [workflow.type, "query" in workflow ? workflow.query : null];
   return JSON.stringify([userId, normaliseQuestion(message), selection]);
 }
 
@@ -53,7 +53,7 @@ export function createAnswerCache(now: () => number = Date.now) {
 
     set(input: AnswerCacheInput, response: AgentResponse): void {
       const key = cacheKey(input);
-      if (key === null || response.needsConsent || response.warnings.length > 0 || !response.answer.trim()) return;
+      if (key === null || response.needsConsent || response.personalContext || response.warnings.length > 0 || !response.answer.trim()) return;
       if (!entries.has(key) && entries.size >= MAX_ENTRIES) entries.delete(entries.keys().next().value as string);
       entries.set(key, { at: now(), response });
     },
