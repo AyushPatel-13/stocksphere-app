@@ -34,11 +34,12 @@ export async function getPortfolio() {
 
   if (!user) return [];
 
-  const { data } = await supabase
+  const { data, error } = await supabase
     .from("portfolio")
     .select("*")
     .eq("user_id", user.id);
 
+  if (error) throw error;
   return data || [];
 }
 

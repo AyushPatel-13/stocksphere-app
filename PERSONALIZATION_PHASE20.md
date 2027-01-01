@@ -1,0 +1,7 @@
+# Phase 20 — personalization, first increment
+
+- Dashboard exposure uses existing signed-in, user-scoped holdings and already-loaded quotes. It groups multiple lots by listing, separates NSE and BSE, and reports INR and USD market value and concentration independently. Unknown, invalid or mismatched values are excluded and the coverage count is visible. The result is a descriptive listing-level allocation, not a cross-currency net worth, risk rating, or recommendation.
+- Watchtower filters by alerts, moves, events and company-tagged news before limiting the feed. Indian company tags and US feed tags are resolved separately; US-only earnings and NSE-only F&O ban data cannot be attached to the wrong listing. Missing regional news feeds and missing holdings/watchlist data are explicitly described. News coverage depends on provider tags.
+- Portfolio reads now surface DB errors; Explore displays a load failure instead of a signed-out or empty-holdings state on an error.
+- No additional quote/news requests, AI calls, real-user analytics, quota activation, migrations, or new dependencies. Calculations occur in the dashboard client; no holdings or preferences are newly sent to external providers. The existing consent-gated AI portfolio workflow remains unchanged.
+- Next increment: opt-in, consent-gated personalized research, user-controlled feed priorities, alert preferences and responsive signed-in end-to-end testing with synthetic accounts. Keep shared quota and real-user telemetry disabled until separately approved in staging.

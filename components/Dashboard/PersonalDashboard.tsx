@@ -5,6 +5,9 @@ import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 
 import IndicesBar from "@/components/IndicesBar";
 import { Change, StockAvatar, toneClass } from "@/components/Markets/StockBits";
+import PortfolioExposure from "./PortfolioExposure";
+import { followGroups, matchesFollowedHeadline, portfolioExposure } from "@/lib/dashboard/personalization";
+import type { NewsRegion } from "@/lib/news/types";
 import RecentlyViewed from "@/components/Markets/RecentlyViewed";
 import MarketBreadth from "@/components/Markets/MarketBreadth";
 import {
@@ -19,7 +22,7 @@ import {
 } from "@/components/ui/Page";
 import { listNotifications, type AppNotification } from "@/lib/alerts/client";
 import { buildBriefing } from "@/lib/dashboard/briefing";
-import { buildWatchtower, parseStoredSnapshots, rollSnapshots, type Snapshot, type WatchtowerItem } from "@/lib/dashboard/watchtower";
+import { buildWatchtower, parseStoredSnapshots, rollSnapshots, type Snapshot, type WatchtowerItem, type WatchtowerKind } from "@/lib/dashboard/watchtower";
 import { summariseHoldings, toHoldingView, type HoldingRow } from "@/lib/client/holdings";
 import { formatMoney, formatPercent, useQuotes } from "@/lib/client/useQuotes";
 import { marketSession, scheduledOpenButQuiet, type SessionStatus } from "@/lib/markets/session";
@@ -76,6 +79,7 @@ type NewsItem = {
   sourceName: string;
   publishedAt: string;
   symbols: string[];
+  region: NewsRegion;
 };
 
 type Load<T> = { status: "loading" } | { status: "error" } | { status: "ready"; data: T };
@@ -160,6 +164,8 @@ export default function PersonalDashboard({ top, eyebrow = "Dashboard" }: { top?
   const [ipos, setIpos] = useState<Load<Ipo[]>>({ status: "loading" });
   const [earnings, setEarnings] = useState<Load<Earnings[]>>({ status: "loading" });
   const [news, setNews] = useState<Load<NewsItem[]>>({ status: "loading" });
+  const [missingNewsRegions, setMissingNewsRegions] = useState<NewsRegion[]>([]);
+  const [feedFilter, setFeedFilter] = useState<"all" | WatchtowerKind>("all");
   // NSE's latest F&O ban list. Optional: an unreachable NSE just leaves it out.
   const [foBan, setFoBan] = useState<{ tradeDate: string; securities: string[] } | null>(null);
   const [now, setNow] = useState<number | null>(null);
@@ -211,7 +217,14 @@ export default function PersonalDashboard({ top, eyebrow = "Dashboard" }: { top?
       getJson("/api/news?region=us", (j) => (j.items as NewsItem[]) ?? []),
     ]).then(([india, us]) => {
       if (india.status !== "ready" && us.status !== "ready") return setNews({ status: "error" });
-      const all = [...(india.status === "ready" ? india.data : []), ...(us.status === "ready" ? us.data : [])];
+      const missing: NewsRegion[] = [];
+      if (india.status !== "ready") missing.push("india");
+      if (us.status !== "ready") missing.push("us");
+      setMissingNewsRegions(missing);
+      const all: NewsItem[] = [
+        ...(india.status === "ready" ? india.data.map(item => ({ ...item, region: "india" as const })) : []),
+        ...(us.status === "ready" ? us.data.map(item => ({ ...item, region: "us" as const })) : []),
+      ];
       setNews({ status: "ready", data: all });
     });
 
@@ -235,17 +248,18 @@ export default function PersonalDashboard({ top, eyebrow = "Dashboard" }: { top?
   const holdingViews = holdings.map((row) => toHoldingView(row, quotes[String(row.symbol).toUpperCase()] ?? null));
   const summary = summariseHoldings(holdingViews);
 
-  const followedSet = new Set(followed.map((s) => s.replace(/\.(NS|BO|BSE)$/, "")));
-  const myEarnings = earnings.status === "ready" ? earnings.data.filter((e) => followedSet.has(e.symbol.toUpperCase())) : [];
+  const groups = followGroups(followed);
+  const exposure = portfolioExposure(holdingViews);
+  const myEarnings = earnings.status === "ready" ? earnings.data.filter((e) => groups.usListings.has(e.symbol.trim().toUpperCase())) : [];
   const myNews =
     news.status === "ready"
       ? news.data
-          .filter((n) => n.symbols?.some((s) => followedSet.has(s.toUpperCase())))
+          .filter((n) => matchesFollowedHeadline(n.region, n.symbols, groups))
           .sort((a, b) => Date.parse(b.publishedAt) - Date.parse(a.publishedAt))
       : [];
   const liveIpos = ipos.status === "ready" ? ipos.data.filter((i) => i.section === "open" || i.section === "upcoming") : [];
   const bannedSet = new Set((foBan?.securities ?? []).map((s) => s.toUpperCase()));
-  const myBanned = foBan ? { tradeDate: foBan.tradeDate, symbols: Array.from(followedSet).filter((s) => bannedSet.has(s)) } : null;
+  const myBanned = foBan ? { tradeDate: foBan.tradeDate, symbols: Array.from(groups.nseListings).filter((s) => bannedSet.has(s)) } : null;
 
   const moversData = movers.status === "ready" ? movers.data : null;
   const latestQuote = moversData
@@ -309,7 +323,9 @@ export default function PersonalDashboard({ top, eyebrow = "Dashboard" }: { top?
           news: myNews,
           foBan: myBanned,
         },
-        (amount, currency) => formatMoney(amount, currency)
+        (amount, currency) => formatMoney(amount, currency),
+        12,
+        feedFilter === "all" ? undefined : feedFilter
       )
     : null;
 
@@ -363,11 +379,19 @@ export default function PersonalDashboard({ top, eyebrow = "Dashboard" }: { top?
             Watchtower
           </SectionTitle>
           <Panel className="p-0">
+            <div role="group" aria-label="Filter Watchtower" className="flex flex-wrap gap-2 border-b border-[#262626] p-3">
+              {([["all", "All"], ["alert", "Alerts"], ["move", "Price moves"], ["event", "Events"], ["news", "Your news"]] as const).map(([value, label]) => (
+                <button key={value} type="button" aria-pressed={feedFilter === value} onClick={() => setFeedFilter(value)}
+                  className={`rounded-lg px-3 py-2 text-xs font-medium focus-visible:outline focus-visible:outline-2 focus-visible:outline-emerald-400 ${feedFilter === value ? "bg-emerald-500/15 text-emerald-300" : "bg-[#1c1c1c] text-[#bbb] hover:text-white"}`}>
+                  {label}
+                </button>
+              ))}
+            </div>
             {watchtower === null ? (
               <div className="p-5"><SkeletonRows rows={4} /></div>
             ) : watchtower.length === 0 ? (
               <p className="px-5 py-8 text-center text-sm text-[#777]">
-                Nothing notable on your stocks right now: no alerts, no big moves and no recent news or upcoming events.
+                No matching items in the available feed right now.
               </p>
             ) : (
               <ul className="divide-y divide-[#1c1c1c]">
@@ -403,9 +427,13 @@ export default function PersonalDashboard({ top, eyebrow = "Dashboard" }: { top?
               </ul>
             )}
           </Panel>
-          {news.status === "error" && <p className="mt-2 text-xs text-[#888]">News couldn&apos;t be loaded, so it&apos;s missing from this feed.</p>}
+          {news.status === "error" && <p className="mt-2 text-xs text-[#aaa]">News couldn&apos;t be loaded, so it&apos;s missing from this feed.</p>}
+          {news.status === "ready" && missingNewsRegions.length > 0 && <p className="mt-2 text-xs text-[#aaa]">News coverage is partial: {missingNewsRegions.map(r => r === "india" ? "India" : "US").join(", ")} feed unavailable.</p>}
+          {feedFilter === "news" && <p className="mt-2 text-xs text-[#aaa]">Only articles tagged to companies you follow, when providers supply tags. Indian headlines are company-level, not listing-specific.</p>}
         </>
       )}
+
+      {lists.status === "error" && <Panel><Unavailable what="Your holdings and watchlist" /></Panel>}
 
       {isNewUser && (
         <div className="mt-8">
@@ -450,6 +478,8 @@ export default function PersonalDashboard({ top, eyebrow = "Dashboard" }: { top?
           )}
         </>
       )}
+
+      {holdings.length > 0 && !quotesLoading && <PortfolioExposure exposure={exposure} />}
 
       {watchlist.length > 0 && (
         <>

@@ -74,7 +74,7 @@ const pct = (v: number) => `${v >= 0 ? "+" : "−"}${Math.abs(v).toFixed(2)}%`;
 /** Only links inside the app are followed from a notification. */
 const safeLocal = (link: string | null) => (link && /^\/[A-Za-z0-9/_.%&=?-]*$/.test(link) ? link : "/alerts");
 
-export function buildWatchtower(input: WatchtowerInput, formatMoney: (amount: number, currency: string) => string, limit = 12): WatchtowerItem[] {
+export function buildWatchtower(input: WatchtowerInput, formatMoney: (amount: number, currency: string) => string, limit = 12, kind?: WatchtowerKind): WatchtowerItem[] {
   const since = input.baseline?.at ?? null;
   const recentCutoff = input.now - 3 * 86_400_000;
   const items: WatchtowerItem[] = [];
@@ -171,6 +171,7 @@ export function buildWatchtower(input: WatchtowerInput, formatMoney: (amount: nu
   }
 
   return items
+    .filter(item => kind === undefined || item.kind === kind)
     .sort((a, b) => Number(b.isNew) - Number(a.isNew) || KIND_ORDER[a.kind] - KIND_ORDER[b.kind] || (b.at ?? 0) - (a.at ?? 0))
     .slice(0, limit);
 }
