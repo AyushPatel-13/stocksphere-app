@@ -43,7 +43,7 @@ const SECTIONS: Record<Workflow["type"], Section[]> = {
   compare: [
     ["Summary", "2–3 sentences on the main differences."],
     ["Side by side", "a table of at most 9 rows: Metric | one column per company, each value with its [E#]; include price, market cap, P/E, P/B, ROE, dividend yield and 1-year price return where available."],
-    ["Key differences", "3 short points, interpretation labelled."],
+    ["Key differences", "3 short points grounded in valuation, reported annual growth, margins and cash flow if available; interpretation labelled. Never rank absolute monetary figures across reporting currencies or unlike fiscal periods."],
     ["Not comparable or missing", "metrics missing for one company or from different sources/periods."],
     ["Research next", "3 questions."],
   ],

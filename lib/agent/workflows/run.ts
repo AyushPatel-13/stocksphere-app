@@ -274,13 +274,30 @@ async function gatherCompare(g: Gatherer, queries: string[]): Promise<string | n
   if (unique.length < 2) return null;
   const [performance, ...rest] = await Promise.all([
     g.call("get_performance", { stocks: unique.map((r) => r.symbol), period: "1y" }),
-    ...unique.flatMap((r) => [g.call("get_price", { symbol: r.symbol }), g.call("get_financials", { symbol: r.symbol })]),
+    ...unique.flatMap((r) => [g.call("get_price", { symbol: r.symbol }), g.call("get_financials", { symbol: r.symbol }), g.call("get_statements", { symbol: r.symbol })]),
   ]);
   unique.forEach((r, i) => {
-    addPrice(g, rest[i * 2], r.name);
-    addFinancials(g, rest[i * 2 + 1], r.name);
+    addPrice(g, rest[i * 3], r.name);
+    addFinancials(g, rest[i * 3 + 1], r.name);
   });
   addPerformance(g, performance, "1 year");
+  // Limit side-by-side fundamentals to the latest fiscal year per company.
+  // Don't compare monetary totals across currencies or unlike fiscal periods.
+  const reporting = new Set<string>();
+  const fiscalEnds = new Set<string>();
+  unique.forEach((r, i) => {
+    const statements = rest[i * 3 + 2];
+    const data = statements.data as { reportingCurrency?: string; unit?: string; annual?: { fiscalEnd?: string } } | null;
+    if (!statements.ok || !data?.annual) {
+      g.missing.push(`annual financial statements for ${r.name}`);
+      return;
+    }
+    if (data.reportingCurrency) reporting.add(data.reportingCurrency);
+    if (data.annual.fiscalEnd) fiscalEnds.add(data.annual.fiscalEnd);
+    addStatements(g, { ...statements, data: { reportingCurrency: data.reportingCurrency, unit: data.unit, annual: data.annual } }, r.name);
+  });
+  if (reporting.size > 1) g.missing.push("common reporting currency (absolute statement amounts are not directly comparable)");
+  if (fiscalEnds.size > 1) g.missing.push("aligned fiscal-year ends (annual results cover different reporting dates)");
   return unique.map((r) => `${r.name} (${r.symbol})`).join(" vs ");
 }
 

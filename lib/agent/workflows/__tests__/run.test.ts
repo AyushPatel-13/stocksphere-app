@@ -165,6 +165,7 @@ test("a comparison needs at least two distinct companies", async () => {
   const result = await runWorkflow({ type: "compare", queries: ["TCS", "Infosys"] }, "Compare TCS and Infosys", CTX, h.deps);
   assert.ok(result);
   assert.equal(h.calls.filter((c) => c.name === "get_financials").length, 2);
+  assert.equal(h.calls.filter((c) => c.name === "get_statements").length, 2);
   assert.deepEqual(h.calls.find((c) => c.name === "get_performance")?.args, { stocks: ["TCS.NS", "INFOSYS.NS"], period: "1y" });
   assert.equal(await runWorkflow({ type: "compare", queries: ["TCS", "nonsense"] }, "x", CTX, harness().deps), null);
 });
@@ -345,4 +346,20 @@ test("source gaps are visible even if a cited note omits them", async () => {
   const h = harness({ tools: { get_statements: () => fail() }, reply: "Price 2530 [E1]." });
   const result = (await runWorkflow({ type: "research", query: "TCS" }, "Research TCS", CTX, h.deps))!;
   assert.match(result.answer, /Evidence coverage[^\n]*reported financial statements for TCS Ltd/);
+});
+
+test("comparisons use only latest annual reports and preserve each reporting currency", async () => {
+  const h = harness({ tools: { get_statements: args => ok({
+    reportingCurrency: args.symbol === "AAPL" ? "USD" : "INR",
+    unit: "unscaled reported currency units",
+    annual: { fiscalEnd: "2026-03-31", netIncome: 123 },
+    quarterly: { fiscalEnd: "2026-09-30", netIncome: 999999 },
+  }) } });
+  await runWorkflow({ type: "compare", queries: ["TCS", "AAPL"] }, "Compare TCS and AAPL", CTX, h.deps);
+  const evidence = String(h.seen[0].messages[1].content);
+  assert.match(evidence, /"reportingCurrency":"INR"/);
+  assert.match(evidence, /"reportingCurrency":"USD"/);
+  assert.doesNotMatch(evidence, /999999/);
+  assert.match(evidence, /common reporting currency/);
+  assert.match(String(h.seen[0].messages[0].content), /Never rank absolute monetary figures across reporting currencies/);
 });
