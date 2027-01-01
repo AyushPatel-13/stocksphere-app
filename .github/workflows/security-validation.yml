@@ -1,0 +1,63 @@
+name: Security dependency baseline
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: security-audit-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  audit:
+    name: Production and development dependency audit
+    runs-on: ubuntu-24.04
+    timeout-minutes: 8
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+      - name: Report dependency findings without force upgrading
+        run: node scripts/audit-dependencies.mjs
+      - name: Preserve audit evidence
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: dependency-audit
+          path: security-audit/
+          if-no-files-found: warn
+  production-mobile:
+    name: Live production responsive smoke test
+    runs-on: ubuntu-24.04
+    timeout-minutes: 8
+    # Public signed-out pages only, with instrument search requests mocked.
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+      - name: Install isolated browser tooling
+        run: |
+          npm install --prefix "$RUNNER_TEMP/mobile-browser" --no-package-lock playwright@1.51.1
+          "$RUNNER_TEMP/mobile-browser/node_modules/.bin/playwright" install --with-deps chromium
+      - name: Test live production at four screen sizes
+        env:
+          MOBILE_TEST_URL: https://stocksphere-theta.vercel.app
+        run: MOBILE_PLAYWRIGHT_PATH="$RUNNER_TEMP/mobile-browser/node_modules/playwright" node scripts/test-mobile-browser.mjs
+      - name: Preserve failure evidence
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: production-mobile-diagnostics
+          path: mobile-failure-*.png
+          if-no-files-found: ignore

@@ -35,6 +35,14 @@ test("anything that could leave the site falls back", () => {
   assert.equal(safeReturnPath("/\\evil.com", "/explore"), "/explore");
 });
 
+test("normalization cannot create a protocol-relative return target", () => {
+  for (const path of ["/.//example.invalid", "/a/..//example.invalid", "/%2e//example.invalid", "/a/%2e%2e//example.invalid"]) {
+    assert.equal(safeReturnPath(path, "/explore"), "/explore");
+    assert.equal(loginHref(path), "/login");
+  }
+  assert.equal(safeReturnPath("/a/../portfolio?view=all#top"), "/portfolio?view=all#top");
+});
+
 test("login and onboarding can't be return targets, so a return can't loop", () => {
   assert.equal(safeReturnPath("/login"), "/");
   assert.equal(safeReturnPath("/login?next=/x"), "/");
