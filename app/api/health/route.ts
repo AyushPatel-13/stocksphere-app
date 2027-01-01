@@ -14,7 +14,7 @@ import { getHealth } from "@/lib/services/health";
 export async function GET(_request?: Request, _context?: unknown, load: typeof getHealth = getHealth, probe: typeof getEquityHealth = getEquityHealth) {
   const [health, equityProbe] = await Promise.all([load(), probe()]);
   return NextResponse.json(
-    { success: health.upstox.status === "ok", ...health, equityProbe, marketQuotes: { scope: "server_instance", providers: providerObservations.snapshot(), sharedQuotaEnabled: process.env.MARKET_SHARED_QUOTA_ENABLED === "true" } },
+    { success: health.upstox.status === "ok", ...health, equityProbe, marketQuotes: { scope: "server_instance", providers: providerObservations.snapshot(), quoteOperationLatency: providerObservations.latencySnapshot(), sharedQuotaEnabled: process.env.MARKET_SHARED_QUOTA_ENABLED === "true" } },
     { status: health.upstox.status === "ok" ? 200 : 503, headers: { "Cache-Control": "no-store" } }
   );
 }

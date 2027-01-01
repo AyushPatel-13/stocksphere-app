@@ -1,0 +1,50 @@
+name: Performance regression baseline
+on:
+  pull_request:
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  performance:
+    name: Production build and browser performance guardrails
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    env:
+      NEXT_PUBLIC_SUPABASE_URL: https://example.invalid
+      NEXT_PUBLIC_SUPABASE_ANON_KEY: test-only-anon-key
+      NEXT_PUBLIC_PERFORMANCE_MONITORING: 'true'
+      MARKET_SHARED_QUOTA_ENABLED: 'false'
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+          cache: npm
+      - run: npm ci
+      - run: npm run build
+      - name: Install isolated browser tooling
+        run: |
+          npm install --prefix "$RUNNER_TEMP/performance-browser" --no-package-lock playwright@1.51.1
+          "$RUNNER_TEMP/performance-browser/node_modules/.bin/playwright" install --with-deps chromium
+      - name: Measure mobile and desktop production rendering
+        run: |
+          npm start -- --hostname 127.0.0.1 > /tmp/stocksphere-performance.log 2>&1 &
+          server=$!
+          trap 'kill "$server" 2>/dev/null || true' EXIT
+          for i in $(seq 1 60); do
+            if curl -fsS http://127.0.0.1:3000/research >/dev/null; then break; fi
+            sleep 1
+          done
+          set -o pipefail
+          MOBILE_PLAYWRIGHT_PATH="$RUNNER_TEMP/performance-browser/node_modules/playwright" node scripts/test-performance-browser.mjs | tee performance-results.txt
+      - name: Preserve measurement and server diagnostics
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: performance-results
+          path: |
+            performance-results.txt
+            /tmp/stocksphere-performance.log
+          if-no-files-found: ignore

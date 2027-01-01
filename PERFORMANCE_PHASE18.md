@@ -1,0 +1,16 @@
+# Phase 18 – measure first, optimize deliberately
+
+Phase 17's three-request production medians did not show faster total responses; TCS HTML fell 19.5%. This phase measures browser rendering separately from HTTP response time and reduces nonessential initial work.
+
+## Changes
+- Navbar keeps its search launcher, native modal, Escape handling and focus recovery; the actual SearchBox loads on open. Desktop primary/AI links and the research-to-screener link opt out of speculative prefetch like mobile navigation. Navigation itself is still client-side; this trades potential instant navigation for less background loading and fewer unintended provider calls.
+- Passive quote operation latencies: /api/health adds marketQuotes.quoteOperationLatency with rolling sample count, p50 and p95 for each provider, up to 64 observations per server instance. These are logical operation durations (including lookup/cache/fallback work), not isolated network RTTs. Both successful and unsuccessful single quote operations are timed. Bulk Upstox includes instrument resolution; unconfigured batch calls are excluded. No extra provider requests.
+- Optional first-party Web Vitals reporting (LCP, CLS, INP, FCP, TTFB). Ten percent of initial document loads, one report per metric per document, no cookie, account ID, symbol, URL, query string or metric identifier in payload. No soft-navigation or BFCache attribution. The server validates fixed labels and values, limits body to 512 bytes and accepts at most 120 requests/minute per server instance. It logs only normalized values; standard platform request metadata may still exist. Client errors never affect the application. No database or third-party analytics dependency.
+- Deployment flag NEXT_PUBLIC_PERFORMANCE_MONITORING=false by default. Review privacy notice and hosting-log retention before enabling in staging, then rebuild and enable in production only if approved. Keep MARKET_SHARED_QUOTA_ENABLED disabled; no quota config or provider priority changes.
+
+## Verification
+- Run npm test, npx next typegen, npx tsc --noEmit, npm run lint, npm run build.
+- New tests check privacy-safe labels, schema validation, opt-in, origin/body/rate checks, and bounded provider percentiles.
+- New production-build Chromium workflow measures FCP, TTFB and decoded initial JS on /research at 390 and 1440px with fake credentials and deterministic search. It guards at 2 MB decoded JS, asserts no speculative primary-route requests, verifies telemetry and search keyboard/focus behavior. Timings are observations rather than hard thresholds because shared CI runners vary. It produces an artifact.
+- Logs: filter Vercel runtime logs for event web_vital. Aggregate by page/name; use p75 with sufficient samples (LCP ≤2.5s; INP ≤200ms; CLS ≤0.1 are typical good thresholds). Sampled, best-effort reports can be missing or biased. Do not interpret instance-level provider p95 or a few CI samples as global user p95 or a production SLA.
+- After merge, repeat same-environment HTTP measurements; compare real-user data only once the feature is approved and enough reports are collected. No production speed claim based on this implementation alone. No database changes without query evidence.

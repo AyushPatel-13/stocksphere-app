@@ -150,8 +150,10 @@ async function loadIndianMarketQuotes(symbols: string[]): Promise<AssetQuote[]> 
  * in lib/data/instruments/india.ts.
  */
 export async function getIndianMarketQuotes(symbols: string[]): Promise<AssetQuote[]> {
+  const start = performance.now();
   const quotes = await loadIndianMarketQuotes(symbols);
-  if (symbols.length) providerObservations.record("Upstox", quotes.length > 0);
+  if (symbols.length && process.env.UPSTOX_ACCESS_TOKEN) providerObservations.record("Upstox", quotes.length > 0, performance.now() - start);
+  else if (symbols.length) providerObservations.record("Upstox", quotes.length > 0);
   return quotes;
 }
 

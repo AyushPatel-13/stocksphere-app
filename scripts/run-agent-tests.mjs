@@ -45,6 +45,7 @@ const TEST_ROOTS = [
   "lib/impact",
   "lib/dashboard",
   "lib/auth",
+  "lib/performance",
   "app/api/agent",
   "app/api/market",
   "components",

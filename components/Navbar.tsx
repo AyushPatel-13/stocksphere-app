@@ -89,6 +89,7 @@ export default function Navbar() {
             <Link
               key={item.href}
               href={item.href}
+              prefetch={false}
               aria-current={isActive(item.href) ? "page" : undefined}
               className={`shrink-0 rounded-lg px-2.5 py-2 text-sm font-medium transition-colors hover:bg-[#1a1a1a] hover:text-white focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-green-500/40 ${
                 isActive(item.href) ? "bg-emerald-400/10 text-emerald-300" : "text-[#c9c9c9]"
@@ -114,7 +115,7 @@ export default function Navbar() {
 
         {/* User */}
         <div className="flex shrink-0 items-center gap-1.5 sm:gap-3">
-          <Link href="/research" aria-label="StockSphere AI research" aria-current={isActive("/research") ? "page" : undefined} className="hidden h-10 shrink-0 items-center gap-1.5 rounded-xl border border-emerald-400/25 bg-emerald-400/10 px-2.5 text-sm font-semibold text-emerald-300 hover:bg-emerald-400/20 aria-[current=page]:border-emerald-300 lg:flex sm:px-3">
+          <Link href="/research" prefetch={false} aria-label="StockSphere AI research" aria-current={isActive("/research") ? "page" : undefined} className="hidden h-10 shrink-0 items-center gap-1.5 rounded-xl border border-emerald-400/25 bg-emerald-400/10 px-2.5 text-sm font-semibold text-emerald-300 hover:bg-emerald-400/20 aria-[current=page]:border-emerald-300 lg:flex sm:px-3">
             <span aria-hidden="true">✦</span><span>AI</span>
           </Link>
           <SearchModal />

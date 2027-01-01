@@ -5,6 +5,7 @@ import Navbar from "@/components/Navbar";
 import ProfileGate from "@/components/ProfileGate";
 import AuthReturn from "@/components/AuthReturn";
 import BetaFooter from "@/components/BetaFooter";
+import WebVitals from "@/components/Performance/WebVitals";
 
 const geistSans = Geist({
   variable: "--font-geist-sans",
@@ -48,6 +49,7 @@ export default function RootLayout({
 
         <div id="page-content" tabIndex={-1}>{children}</div>
         <BetaFooter />
+        {process.env.NEXT_PUBLIC_PERFORMANCE_MONITORING === "true" && <WebVitals />}
       </body>
     </html>
   );

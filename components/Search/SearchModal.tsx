@@ -2,7 +2,11 @@
 
 import { useEffect, useRef, useState } from "react";
 
-import SearchBox from "@/components/Search/SearchBox";
+import dynamic from "next/dynamic";
+
+const SearchBox = dynamic(() => import("@/components/Search/SearchBox"), {
+  loading: () => <p role="status" className="py-3 text-sm text-gray-300">Loading search…</p>,
+});
 
 /** Native modal: the top layer is not clipped by the sticky, blurred header. */
 export default function SearchModal() {
@@ -28,6 +32,8 @@ export default function SearchModal() {
     const previousOverflow = document.body.style.overflow;
     dialog.showModal();
     document.body.style.overflow = "hidden";
+    // Focus immediately if the chunk is already cached; otherwise the
+    // deferred input focuses itself when it mounts.
     dialog.querySelector("input")?.focus();
     return () => {
       if (dialog.open) dialog.close();
@@ -74,7 +80,7 @@ export default function SearchModal() {
               <h2 className="text-base font-semibold">Search instruments</h2>
               <button type="button" onClick={close} className="flex h-11 min-w-11 items-center justify-center rounded-lg border border-white/10 px-3 text-sm text-gray-200 hover:bg-white/10" aria-label="Close search">✕</button>
             </div>
-            <SearchBox variant="compact" inlineResults onNavigate={close} />
+            <SearchBox variant="compact" inlineResults autoFocus onNavigate={close} />
             <p className="mt-3 hidden text-center text-xs text-gray-400 sm:block">↑ ↓ to move · Enter to open · Esc to close</p>
           </div>
         </dialog>

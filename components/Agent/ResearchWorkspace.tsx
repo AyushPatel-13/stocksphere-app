@@ -49,7 +49,7 @@ export default function ResearchWorkspace() {
           <section className="rounded-2xl border border-white/10 bg-[#101416] p-5 text-sm leading-relaxed text-gray-400">
             <h2 className="mb-2 font-semibold text-white">Know the limits</h2>
             <p>Quotes may be delayed. Check sources, timestamps and missing-data notices. AI can make mistakes; research is not investment advice.</p>
-            <Link href="/screener" className="mt-4 inline-block font-medium text-emerald-300 hover:underline">Explore the screener →</Link>
+            <Link href="/screener" prefetch={false} className="mt-4 inline-block font-medium text-emerald-300 hover:underline">Explore the screener →</Link>
           </section>
         </aside>
       </div>
