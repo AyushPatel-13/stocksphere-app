@@ -368,3 +368,51 @@ test("a change is written to the price's precision, not its own", () => {
   assert.equal(formatChange(0.00000123, 0.0000245, "currency", "USD"), formatValue(0.00000123, "currency", "USD"));
   assert.equal(formatChange(null, 10, "currency", "INR"), "—");
 });
+
+test("intraday previous close and live quote load concurrently; same-session guard remains", async () => {
+  const time = Date.parse("2026-11-09T09:15:00+05:30");
+  let release!: () => void;
+  const gate = new Promise<void>(resolve => { release = resolve; });
+  const started: string[] = [];
+  const bar = (t: number, c: number) => ({ t, o: c, h: c, l: c, c, v: 10 });
+  const history = createHistoryLoader({
+    getYahooSeries: async () => ({
+      name: "TCS", currency: "INR", exchangeTimezone: "Asia/Kolkata",
+      previousClose: 90, fiftyTwoWeekHigh: null, fiftyTwoWeekLow: null,
+      regularMarketPrice: 100, marketTime: null, sessionStart: null, sessionEnd: null,
+      candles: [bar(time, 100), bar(time + 60000, 101)],
+    }),
+    getUpstoxDaily: async () => {
+      started.push("previous close"); await gate; return [bar(time - 86400000 * 3, 99)];
+    },
+    getUpstoxLive: async () => {
+      started.push("live quote"); await gate; return { price: 102, time: new Date(time + 120000).toISOString() };
+    },
+    now: () => time + 120000,
+  })(resolveAsset("stock", "TCS.NS")!, "1d");
+  await new Promise(resolve => setImmediate(resolve));
+  assert.deepEqual(started, ["previous close", "live quote"]);
+  release();
+  const result = await history;
+  assert.equal(result?.previousClose, 99);
+  assert.equal(result?.live?.price, 102);
+});
+
+test("intraday parallel enrichment discards a live quote from a different session", async () => {
+  const time = Date.parse("2026-11-09T09:15:00+05:30");
+  const bar = (t: number, c: number) => ({ t, o: c, h: c, l: c, c, v: 10 });
+  const result = await createHistoryLoader({
+    getYahooSeries: async () => ({
+      name: "TCS", currency: "INR", exchangeTimezone: "Asia/Kolkata",
+      previousClose: 90, fiftyTwoWeekHigh: null, fiftyTwoWeekLow: null,
+      regularMarketPrice: 100, marketTime: null, sessionStart: null, sessionEnd: null,
+      candles: [bar(time, 100), bar(time + 60000, 101)],
+    }),
+    getUpstoxDaily: async () => [bar(time - 86400000 * 3, 99)],
+    getUpstoxLive: async () => ({ price: 999, time: new Date(time + 86400000).toISOString() }),
+    now: () => time + 120000,
+  })(resolveAsset("stock", "TCS.NS")!, "1d");
+  assert.equal(result?.previousClose, 99);
+  assert.equal(result?.live, null);
+  assert.equal(result?.candles.at(-1)?.c, 101);
+});

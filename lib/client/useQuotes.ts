@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useMemo, useState } from "react";
+import { createRequestCache } from "../utils/requestCache";
 
 /**
  * Live quotes for a set of symbols, one /api/market?symbol= request each.
@@ -65,6 +66,16 @@ async function fetchQuote(symbol: string, retry = true): Promise<LiveQuote | nul
   }
 }
 
+// Dashboard, holdings and recently viewed can subscribe to the same symbol
+// simultaneously. Reuse only pending HTTP requests, including their one retry;
+// no completed quote is stored and no freshness window is extended.
+const pendingQuotes = createRequestCache<LiveQuote | null>({
+  ttlMs: 0, maxEntries: 1, maxPending: 128, cacheable: () => false,
+});
+function sharedQuote(symbol: string) {
+  return pendingQuotes.load(symbol, () => fetchQuote(symbol)) ?? fetchQuote(symbol);
+}
+
 export function useQuotes(symbols: string[]): QuotesState {
   // A stable key, so a new array with the same symbols does not refetch.
   const key = useMemo(
@@ -93,7 +104,7 @@ export function useQuotes(symbols: string[]): QuotesState {
     let cancelled = false;
 
     Promise.all(
-      key.split(",").map(async (symbol) => [symbol, await fetchQuote(symbol)] as const)
+      key.split(",").map(async (symbol) => [symbol, await sharedQuote(symbol)] as const)
     ).then((results) => {
       if (!cancelled) {
         setState({ key, loading: false, quotes: Object.fromEntries(results) });
