@@ -53,6 +53,7 @@ jobs:
       - name: Test live production at four screen sizes
         env:
           MOBILE_TEST_URL: https://stocksphere-theta.vercel.app
+          MOBILE_TEST_PRODUCTION_BASELINE: "true"
         run: MOBILE_PLAYWRIGHT_PATH="$RUNNER_TEMP/mobile-browser/node_modules/playwright" node scripts/test-mobile-browser.mjs
       - name: Preserve failure evidence
         if: failure()

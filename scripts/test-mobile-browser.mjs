@@ -4,6 +4,9 @@ import { createRequire } from "node:module";
 const require = createRequire(import.meta.url);
 const { chromium } = require(process.env.MOBILE_PLAYWRIGHT_PATH || "playwright");
 const base = process.env.MOBILE_TEST_URL || "http://127.0.0.1:3000";
+// The production baseline can be one release behind a PR checkout. The local
+// candidate smoke job always requires new functionality.
+const baselineOnly = process.env.MOBILE_TEST_PRODUCTION_BASELINE === "true";
 const browser = await chromium.launch({ headless: true });
 try {
   for (const width of [320, 390, 768, 1440]) {
@@ -72,11 +75,17 @@ try {
       await page.getByRole("textbox", { name: "Second company" }).fill("INFY");
       assert.ok(await page.getByRole("button", { name: "Run research" }).isDisabled(), "Signed-out research must not call an AI provider");
       await report.selectOption({ label: "Portfolio review" });
-      await page.getByText(/holdings are only read after your permission/).waitFor();
-      await report.selectOption({ label: "My watchlist briefing" });
-      await page.getByText(/up to six saved listings/).waitFor();
-      assert.equal(await page.getByRole("textbox", { name: "Company", exact: true }).count(), 0);
-      assert.ok(await page.getByRole("button", { name: "Run research" }).isDisabled());
+      await page.getByText(baselineOnly
+        ? /holdings are only read after (?:your permission|you grant permission)/
+        : /holdings are only read after your permission/).waitFor();
+      if (!baselineOnly || await report.locator('option[value="watchlist"]').count()) {
+        await report.selectOption({ label: "My watchlist briefing" });
+        await page.getByText(/up to six saved listings/).waitFor();
+        assert.equal(await page.getByRole("textbox", { name: "Company", exact: true }).count(), 0);
+        assert.ok(await page.getByRole("button", { name: "Run research" }).isDisabled());
+      } else {
+        console.log("Production baseline still on earlier release; candidate job requires watchlist briefing");
+      }
       const dimensions = await page.evaluate(() => ({
         viewport: document.documentElement.clientWidth,
         document: document.documentElement.scrollWidth,

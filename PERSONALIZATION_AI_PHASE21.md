@@ -5,3 +5,5 @@
 - No database changes, AI provider changes, new paid subscriptions, shared quota enablement or telemetry enablement. Existing member AI limits still apply.
 
 Limitations: a briefing covers latest observed quotes, not news, trade recommendations, or all watchlist entries. The user must explicitly run each briefing; no background processing. Authenticated real-account acceptance and provider response validation are still required before calling the feature fully verified. Automated tests use synthetic records; they do not transmit a member's real holdings to an AI provider.
+
+Production baseline smoke checks accept the previously deployed portfolio permission wording. The candidate responsive workflow requires the new watchlist mode at every viewport; the live smoke checks it if deployed, and otherwise explicitly log the previous release.
