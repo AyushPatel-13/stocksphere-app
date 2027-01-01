@@ -14,6 +14,7 @@ function suggestionsFor(symbol: string | null): string[] {
   if (!symbol) {
     return [
       "Research Reliance Industries",
+      "Show reported financial statements for TCS",
       "Why did TCS move?",
       "Compare TCS and Infosys",
       "What were the 1-year return and maximum drawdown for TCS?",
@@ -29,7 +30,7 @@ function suggestionsFor(symbol: string | null): string[] {
     `Debate the bull and bear case for ${symbol}`,
     `What's the current price of ${symbol}?`,
     `${symbol} recent news`,
-    `What are the key financials for ${symbol}?`,
+    `Show reported financial statements for ${symbol}`,
     `What were the 1-year return and maximum drawdown for ${symbol}?`,
   ];
 }

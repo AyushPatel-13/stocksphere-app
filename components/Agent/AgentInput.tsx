@@ -8,6 +8,7 @@ export default function AgentInput({
   symbol,
   onSend,
   busy,
+  disabled = false,
   maxLength,
 }: {
   symbol: string | null;
@@ -18,6 +19,7 @@ export default function AgentInput({
    * send, leaving what the user types next in the box.
    */
   busy?: boolean;
+  disabled?: boolean;
   maxLength: number;
 }) {
   const [value, setValue] = useState("");
@@ -35,7 +37,7 @@ export default function AgentInput({
 
   const submit = () => {
     const question = value.trim();
-    if (!question || busy) return;
+    if (!question || busy || disabled) return;
 
     onSend(question);
     setValue("");
@@ -79,7 +81,7 @@ export default function AgentInput({
         <button
           type="button"
           onClick={submit}
-          disabled={busy || value.trim().length === 0}
+          disabled={disabled || busy || value.trim().length === 0}
           aria-label="Send message"
           className="mb-0.5 flex h-11 w-11 shrink-0 items-center justify-center rounded-xl bg-green-500 text-black transition hover:bg-green-400 focus:outline-none focus-visible:ring-2 focus-visible:ring-green-500/50 disabled:cursor-not-allowed disabled:bg-[#2a2a2a] disabled:text-[#666]"
         >
@@ -102,7 +104,7 @@ export default function AgentInput({
 
       <div className="mt-1.5 flex items-center justify-between px-1 text-[11px] gap-2 text-gray-400">
         <span>
-          {busy ? "Reply in progress. You can draft your next question." : "Enter to send · Shift + Enter for a new line"}
+          {disabled ? "Sign in to send a question." : busy ? "Reply in progress. You can draft your next question." : "Enter to send · Shift + Enter for a new line"}
         </span>
 
         {remaining <= 100 && (

@@ -40,6 +40,7 @@ test("registry includes the six V1 tools, market movers, the calculator, the scr
     "get_news",
     "get_performance",
     "get_price",
+    "get_statements",
     "resolve_symbol",
     "run_screen",
   ]);

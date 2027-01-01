@@ -26,6 +26,7 @@ const TOOL_DATA: Record<string, (args: Record<string, unknown>) => ToolResult<un
   get_price: (a) => ok({ symbol: a.symbol, price: 2530, currency: "INR", change: 23.1, changePercent: 0.92, lastUpdated: "2026-10-23T10:29:41Z", source: "Upstox" }, "StockSphere Market Quote Service"),
   get_company: () => ok({ name: "TCS Ltd", description: "IT services company.", descriptionSource: "Wikipedia: https://en.wikipedia.org/wiki/TCS" }, "Company Service"),
   get_financials: () => ok({ pe: 17.64, currency: "INR", sources: { pe: "Upstox" } }, "StockSphere Financials Service"),
+  get_statements: () => ok({ reportingCurrency: "INR", unit: "unscaled reported currency units", annual: { fiscalEnd: "2026-03-31", netIncome: 20, totalDebt: 0 }, quarterly: null }, "Yahoo Finance statements"),
   get_performance: (a) => ok({ rows: (a.stocks as string[]).map((s) => ({ status: "ok", symbol: s, currency: "INR", startDate: "2025-10-23", startClose: 3077, endDate: "2026-10-23", endClose: 2530, returnPct: -17.68, maxDrawdownPct: -23.5, peakDate: "2026-01-20", troughDate: "2026-03-10", bars: "daily" })) }, "Performance"),
   get_news: () =>
     ok([
@@ -68,7 +69,7 @@ test("research gathers price, profile, ratios, 1y performance and news in one pa
   const h = harness();
   const result = await runWorkflow({ type: "research", query: "TCS" }, "Research TCS", CTX, h.deps, "c1");
   assert.ok(result);
-  assert.deepEqual(h.calls.map((c) => c.name).sort(), ["get_company", "get_financials", "get_news", "get_performance", "get_price", "resolve_symbol"]);
+  assert.deepEqual(h.calls.map((c) => c.name).sort(), ["get_company", "get_financials", "get_news", "get_performance", "get_price", "get_statements", "resolve_symbol"]);
   assert.deepEqual(h.calls.find((c) => c.name === "get_performance")?.args, { stocks: ["TCS.NS"], period: "1y" });
   // One model call, with no tool definitions attached and the long-answer budget.
   assert.equal(h.seen.length, 1);
@@ -164,6 +165,7 @@ test("a comparison needs at least two distinct companies", async () => {
   const result = await runWorkflow({ type: "compare", queries: ["TCS", "Infosys"] }, "Compare TCS and Infosys", CTX, h.deps);
   assert.ok(result);
   assert.equal(h.calls.filter((c) => c.name === "get_financials").length, 2);
+  assert.equal(h.calls.filter((c) => c.name === "get_statements").length, 2);
   assert.deepEqual(h.calls.find((c) => c.name === "get_performance")?.args, { stocks: ["TCS.NS", "INFOSYS.NS"], period: "1y" });
   assert.equal(await runWorkflow({ type: "compare", queries: ["TCS", "nonsense"] }, "x", CTX, harness().deps), null);
 });
@@ -279,7 +281,7 @@ test("debate: fixed evidence set, no Finnhub earnings call, debate sections, and
   const h = harness({ reply: "## Bull case\nCheap at P/E 17.64 [E3].\n## Bear case\nDown 17.68% in a year [E4].\nThis is general information, not investment advice." });
   const result = await runWorkflow({ type: "debate", query: "TCS" }, "Debate the bull and bear case for TCS", CTX, h.deps, "c-debate");
   assert.ok(result);
-  assert.deepEqual(h.calls.map((c) => c.name).sort(), ["get_company", "get_financials", "get_news", "get_performance", "get_price", "resolve_symbol"]);
+  assert.deepEqual(h.calls.map((c) => c.name).sort(), ["get_company", "get_financials", "get_news", "get_performance", "get_price", "get_statements", "resolve_symbol"]);
   assert.ok(!h.calls.some((c) => c.name === "get_earnings_calendar"));
   const system = h.seen[0].messages[0].content ?? "";
   for (const heading of ["## Bull case", "## Bear case", "## Rebuttals", "## Missing or contradicting evidence", "## What would settle it", "## Synthesis"]) assert.ok(system.includes(heading), heading);
@@ -303,4 +305,61 @@ test("a partially resolved three-company comparison identifies the omitted compa
   assert.ok(result);
   assert.match(result.answer, /unresolved comparison company: nonsense/);
   assert.ok(result.warnings.some(w => w.includes("Not every requested company")));
+});
+
+
+test("research includes fiscal statements from the same stock and flags missing statement data", async () => {
+  const h = harness();
+  await runWorkflow({ type: "research", query: "TCS" }, "Research TCS", CTX, h.deps);
+  assert.deepEqual(h.calls.find(c => c.name === "get_statements")?.args, { symbol: "TCS.NS" });
+  const pack = String(h.seen[0].messages[1].content);
+  assert.match(pack, /Reported financial statements, TCS Ltd/);
+  assert.match(pack, /"fiscalEnd":"2026-03-31","netIncome":20,"totalDebt":0/);
+  const missing = harness({ tools: { get_statements: () => fail() } });
+  await runWorkflow({ type: "research", query: "TCS" }, "Research TCS", CTX, missing.deps);
+  assert.match(String(missing.seen[0].messages[1].content), /UNAVAILABLE[^\n]*reported financial statements for TCS Ltd/);
+});
+
+test("uncited generated answer is withheld in favour of deterministic records", async () => {
+  const h = harness({ reply: "Made-up target of ₹999999. This is general information, not investment advice." });
+  const result = (await runWorkflow({ type: "research", query: "TCS" }, "Research TCS", CTX, h.deps))!;
+  assert.doesNotMatch(result.answer, /999999/);
+  assert.match(result.answer, /did not cite/);
+  assert.match(result.answer, /Net income: 20/);
+  assert.match(result.answer, /Total debt: 0/);
+  assert.ok(result.warnings.some(w => /Uncited AI note withheld/.test(w)));
+});
+
+test("comparison identifies partial performance coverage and mismatched windows", async () => {
+  const h = harness({ tools: { get_performance: () => ok({ rows: [
+    { status: "ok", symbol: "TCS.NS", startDate: "2025-10-23", endDate: "2026-10-23", bars: "daily", returnPct: 10 },
+    { status: "ok", symbol: "INFOSYS.NS", startDate: "2025-10-27", endDate: "2026-10-23", bars: "daily", returnPct: 12 },
+    { status: "no_data", symbol: "WIPRO.NS" },
+  ] }) } });
+  await runWorkflow({ type: "compare", queries: ["TCS", "Infosys", "Wipro"] }, "Compare three", CTX, h.deps);
+  const pack = String(h.seen[0].messages[1].content);
+  assert.match(pack, /1 year price performance for WIPRO.NS/);
+  assert.match(pack, /aligned 1 year performance windows/);
+});
+
+test("source gaps are visible even if a cited note omits them", async () => {
+  const h = harness({ tools: { get_statements: () => fail() }, reply: "Price 2530 [E1]." });
+  const result = (await runWorkflow({ type: "research", query: "TCS" }, "Research TCS", CTX, h.deps))!;
+  assert.match(result.answer, /Evidence coverage[^\n]*reported financial statements for TCS Ltd/);
+});
+
+test("comparisons use only latest annual reports and preserve each reporting currency", async () => {
+  const h = harness({ tools: { get_statements: args => ok({
+    reportingCurrency: args.symbol === "AAPL" ? "USD" : "INR",
+    unit: "unscaled reported currency units",
+    annual: { fiscalEnd: "2026-03-31", netIncome: 123 },
+    quarterly: { fiscalEnd: "2026-09-30", netIncome: 999999 },
+  }) } });
+  await runWorkflow({ type: "compare", queries: ["TCS", "AAPL"] }, "Compare TCS and AAPL", CTX, h.deps);
+  const evidence = String(h.seen[0].messages[1].content);
+  assert.match(evidence, /"reportingCurrency":"INR"/);
+  assert.match(evidence, /"reportingCurrency":"USD"/);
+  assert.doesNotMatch(evidence, /999999/);
+  assert.match(evidence, /common reporting currency/);
+  assert.match(String(h.seen[0].messages[0].content), /Never rank absolute monetary figures across reporting currencies/);
 });

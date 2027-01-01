@@ -84,6 +84,7 @@ export default function AgentMessages({
   onRetry,
   onConsent,
   workspace = false,
+  disabled = false,
 }: {
   messages: ChatMessage[];
   isSending: boolean;
@@ -93,6 +94,7 @@ export default function AgentMessages({
   onRetry: () => void;
   onConsent: (allow: boolean) => void;
   workspace?: boolean;
+  disabled?: boolean;
 }) {
   const scrollRef = useRef<HTMLDivElement>(null);
 
@@ -125,7 +127,7 @@ export default function AgentMessages({
           <AgentSuggestions
             symbol={symbol}
             onSelect={onSelect}
-            disabled={isSending}
+            disabled={isSending || disabled}
             workspace={workspace}
           />
         </div>

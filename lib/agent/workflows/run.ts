@@ -118,9 +118,21 @@ function addFinancials(g: Gatherer, r: ToolResult<unknown>, label: string) {
   g.add({ title: `Valuation and ratios, ${label} (each metric's own source in "sources")`, source: r.source, fetchedAt: r.fetchedAt, data });
 }
 
+function addStatements(g: Gatherer, r: ToolResult<unknown>, label: string) {
+  if (!r.ok || !r.data) return g.missing.push(`reported financial statements for ${label}`);
+  g.add({ title: `Reported financial statements, ${label} (fiscal period dates in data)`, source: r.source, fetchedAt: r.fetchedAt, data: r.data });
+}
+
 function addPerformance(g: Gatherer, r: ToolResult<unknown>, period: string) {
   if (!r.ok || !r.data) return g.missing.push(`${period} price performance`);
-  const rows = ((r.data as { rows?: Record<string, unknown>[] }).rows ?? []).filter((row) => row.status === "ok");
+  const all = (r.data as { rows?: Record<string, unknown>[] }).rows ?? [];
+  const rows = all.filter((row) => row.status === "ok");
+  for (const row of all.filter(row => row.status !== "ok")) {
+    g.missing.push(`${period} price performance for ${str(row.symbol) ?? str(row.query) ?? "an unresolved company"}`);
+  }
+  if (rows.length > 1 && rows.some(row => row.startDate !== rows[0].startDate || row.endDate !== rows[0].endDate || row.bars !== rows[0].bars)) {
+    g.missing.push(`aligned ${period} performance windows (start/end dates or observation frequency differ; do not rank returns as like-for-like)`);
+  }
   if (rows.length === 0) return g.missing.push(`${period} price performance`);
   g.add({
     title: `Price return over ${period} (daily closes, excludes dividends)`,
@@ -171,13 +183,14 @@ async function gatherResearch(g: Gatherer, query: string): Promise<string | null
   const company = await resolve(g, query);
   if (!company) return null;
   const { symbol, name } = company;
-  const [price, profile, financials, performance, news, earnings] = await Promise.all([
+  const [price, profile, financials, performance, news, earnings, statements] = await Promise.all([
     g.call("get_price", { symbol }),
     g.call("get_company", { symbol }),
     g.call("get_financials", { symbol }),
     g.call("get_performance", { stocks: [symbol], period: "1y" }),
     g.call("get_news", { symbol, limit: 5 }),
     isIndian(symbol) ? Promise.resolve(null) : g.call("get_earnings_calendar", { symbols: [symbol.replace(/\..*$/, "")], days: 30 }),
+    g.call("get_statements", { symbol }),
   ]);
   addPrice(g, price, name);
   addCompany(g, profile, name);
@@ -187,14 +200,16 @@ async function gatherResearch(g: Gatherer, query: string): Promise<string | null
   if (earnings) {
     const events = (earnings.data as { events?: unknown[] } | null)?.events ?? [];
     if (earnings.ok && events.length) g.add({ title: `Upcoming earnings date, ${name}`, source: earnings.source, fetchedAt: earnings.fetchedAt, data: events.slice(0, 2) });
+    else g.missing.push(`upcoming earnings dates for ${name} (none retrieved)`);
   } else {
     g.missing.push("earnings dates (only US listings are covered)");
   }
+  addStatements(g, statements, name);
   return `${name} (${symbol})`;
 }
 
 /**
- * A debate argues both sides from one fixed set of evidence: five tool calls
+ * A debate argues both sides from one fixed set of evidence: six tool calls
  * after the symbol is resolved, no follow-up rounds. It leaves out the
  * earnings calendar, which comes only from Finnhub, whose licence doesn't
  * cover new public features.
@@ -203,12 +218,13 @@ async function gatherDebate(g: Gatherer, query: string): Promise<{ subject: stri
   const company = await resolve(g, query);
   if (!company) return null;
   const { symbol, name } = company;
-  const [price, profile, financials, performance, news] = await Promise.all([
+  const [price, profile, financials, performance, news, statements] = await Promise.all([
     g.call("get_price", { symbol }),
     g.call("get_company", { symbol }),
     g.call("get_financials", { symbol }),
     g.call("get_performance", { stocks: [symbol], period: "1y" }),
     g.call("get_news", { symbol, limit: 6 }),
+    g.call("get_statements", { symbol }),
   ]);
   addPrice(g, price, name);
   addCompany(g, profile, name);
@@ -216,6 +232,7 @@ async function gatherDebate(g: Gatherer, query: string): Promise<{ subject: stri
   addPerformance(g, performance, "1 year");
   addNews(g, news, name, 6);
   g.missing.push("analyst estimates and earnings dates (not included in debates)");
+  addStatements(g, statements, name);
   return { subject: `${name} (${symbol})`, symbol };
 }
 
@@ -239,7 +256,7 @@ async function gatherMove(g: Gatherer, query: string): Promise<string | null> {
   addPerformance(g, week, "1 week");
   const quotes = (market.data as { quotes?: Record<string, unknown>[] } | null)?.quotes ?? [];
   if (market.ok && quotes.length) {
-    g.add({ title: `Index move (${quotes[0].name ?? index})`, source: market.source, fetchedAt: market.fetchedAt, asOf: str(quotes[0].asOf), data: quotes[0] });
+    g.add({ title: `Index latest session move (${quotes[0].name ?? index}; not a weekly return)`, source: market.source, fetchedAt: market.fetchedAt, asOf: str(quotes[0].asOf), data: quotes[0] });
   } else {
     g.missing.push("the index move for market context");
   }
@@ -257,13 +274,30 @@ async function gatherCompare(g: Gatherer, queries: string[]): Promise<string | n
   if (unique.length < 2) return null;
   const [performance, ...rest] = await Promise.all([
     g.call("get_performance", { stocks: unique.map((r) => r.symbol), period: "1y" }),
-    ...unique.flatMap((r) => [g.call("get_price", { symbol: r.symbol }), g.call("get_financials", { symbol: r.symbol })]),
+    ...unique.flatMap((r) => [g.call("get_price", { symbol: r.symbol }), g.call("get_financials", { symbol: r.symbol }), g.call("get_statements", { symbol: r.symbol })]),
   ]);
   unique.forEach((r, i) => {
-    addPrice(g, rest[i * 2], r.name);
-    addFinancials(g, rest[i * 2 + 1], r.name);
+    addPrice(g, rest[i * 3], r.name);
+    addFinancials(g, rest[i * 3 + 1], r.name);
   });
   addPerformance(g, performance, "1 year");
+  // Limit side-by-side fundamentals to the latest fiscal year per company.
+  // Don't compare monetary totals across currencies or unlike fiscal periods.
+  const reporting = new Set<string>();
+  const fiscalEnds = new Set<string>();
+  unique.forEach((r, i) => {
+    const statements = rest[i * 3 + 2];
+    const data = statements.data as { reportingCurrency?: string; unit?: string; annual?: { fiscalEnd?: string } } | null;
+    if (!statements.ok || !data?.annual) {
+      g.missing.push(`annual financial statements for ${r.name}`);
+      return;
+    }
+    if (data.reportingCurrency) reporting.add(data.reportingCurrency);
+    if (data.annual.fiscalEnd) fiscalEnds.add(data.annual.fiscalEnd);
+    addStatements(g, { ...statements, data: { reportingCurrency: data.reportingCurrency, unit: data.unit, annual: data.annual } }, r.name);
+  });
+  if (reporting.size > 1) g.missing.push("common reporting currency (absolute statement amounts are not directly comparable)");
+  if (fiscalEnds.size > 1) g.missing.push("aligned fiscal-year ends (annual results cover different reporting dates)");
   return unique.map((r) => `${r.name} (${r.symbol})`).join(" vs ");
 }
 
@@ -404,7 +438,12 @@ export async function runWorkflow(
       report.answer = withNote(report.answer, `Comparison coverage: ${unresolved.join("; ")}. Only resolved companies are included.`);
       warnings.push("Not every requested company could be identified.");
     }
-    if (report.cited.length === 0) warnings.push("The note didn't cite its evidence; treat its figures with care.");
+    if (report.cited.length === 0) {
+      return respond(evidenceDigest(g.evidence, g.missing, "The generated note did not cite the retrieved evidence."), ["Uncited AI note withheld; showing the retrieved records instead."]);
+    }
+    if (g.missing.length) {
+      report.answer = withNote(report.answer, `Evidence coverage — unavailable or not covered: ${g.missing.join("; ")}.`);
+    }
     return respond(report.answer, warnings);
   } catch (error) {
     if (!(error instanceof LLMError)) throw error;
