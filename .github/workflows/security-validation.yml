@@ -25,7 +25,7 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: '24'
-      - name: Report dependency findings without force upgrading
+      - name: Audit dependencies and reject high or critical findings
         run: node scripts/audit-dependencies.mjs
       - name: Preserve audit evidence
         if: always()
