@@ -5,6 +5,7 @@ import {
   Bar,
   BarChart,
   Cell,
+  CartesianGrid,
   ComposedChart,
   Line,
   LineChart,
@@ -19,13 +20,14 @@ import {
 import type { Candle } from "@/lib/apis/yahooChart";
 import { ema, rsi, sma } from "@/lib/charts/indicators";
 import { formatChange, formatCompactVolume, formatValue } from "@/lib/charts/format";
+import { axisLabel, chartMovement, sessionDomain } from "@/lib/charts/window";
 import type { AssetType, ValueUnit } from "@/lib/data/assets";
 
 /**
  * The price chart for every asset, in the style of a broker app:
  *
  *   - the real price path: 1-minute points for a day, drawn as straight
- *     segments (no smoothing, no fill, no grid, no axis clutter);
+ *     segments with date and price axes, without smoothing or invented points;
  *   - on 1D the time axis spans the whole trading session, so a live day's
  *     line stops where "now" is, with a dashed previous-close line;
  *   - hovering moves a crosshair and the header shows that moment's price
@@ -148,7 +150,7 @@ function LiveDot(props: { cx?: number; cy?: number; fill?: string }) {
 
 function timeLabel(t: number, range: RangeId, indian: boolean): string {
   const date = new Date(t);
-  const timeZone = indian ? "Asia/Kolkata" : undefined;
+  const timeZone = indian ? "Asia/Kolkata" : "UTC";
   const time = date.toLocaleTimeString("en-IN", { hour: "2-digit", minute: "2-digit", timeZone });
   if (range === "1d") return time;
   if (range === "5d" || range === "1mo" || range === "3mo") {
@@ -219,6 +221,7 @@ export default function PriceChart({
   const [attempt, setAttempt] = useState(0);
   const [levels, setLevels] = useState<number[]>([]);
   const [drawing, setDrawing] = useState(false);
+  const [expanded, setExpanded] = useState(false);
   const levelKey = `${type}:${symbol.toUpperCase()}`;
 
   useEffect(() => {
@@ -233,25 +236,33 @@ export default function PriceChart({
 
   useEffect(() => {
     let cancelled = false;
+    const controller = new AbortController();
+    const timeout = window.setTimeout(() => controller.abort(), 15000);
     const params = new URLSearchParams({ type, symbol, range, vs });
     if (expiry) params.set("expiry", expiry);
 
-    fetch(`/api/history?${params.toString()}`)
-      .then((response) => response.json())
+    fetch(`/api/history?${params.toString()}`, { signal: controller.signal })
+      .then(async (response) => {
+        const data = await response.json();
+        if (!response.ok) return { success: false, error: typeof data?.error === "string" ? data.error : "Price history is unavailable." };
+        return data;
+      })
       .then((data) => {
         if (cancelled) return;
         setState(
-          data?.success
+          data?.success && Array.isArray(data.candles) && data.candles.length > 0
             ? { status: "ready", data: data as HistoryResponse }
-            : { status: "error", message: data?.error ?? "Price history is unavailable." }
+            : { status: "error", message: typeof data?.error === "string" ? data.error : "No price history is available for this range." }
         );
       })
       .catch(() => {
-        if (!cancelled) setState({ status: "error", message: "Couldn't load the chart." });
-      });
+        if (!cancelled) setState({ status: "error", message: controller.signal.aborted ? "Chart request timed out. Try again." : "Couldn't load the chart." });
+      }).finally(() => window.clearTimeout(timeout));
 
     return () => {
       cancelled = true;
+      window.clearTimeout(timeout);
+      controller.abort();
     };
   }, [type, symbol, range, vs, expiry, attempt]);
 
@@ -273,8 +284,7 @@ export default function PriceChart({
     if (!timeAxis) return [0, Math.max(rows.length - 1, 1)];
     const first = rows[0].t;
     const last = rows[rows.length - 1].t;
-    const sessionLength = sessionStart && sessionEnd ? sessionEnd - sessionStart : last - first;
-    return [first, Math.max(last, first + sessionLength)];
+    return sessionDomain(first, last, sessionStart, sessionEnd);
   }, [timeAxis, rows, sessionStart, sessionEnd]);
 
   const showVolume = panels.has("volume") && rows.some((row) => (row.v ?? 0) > 0);
@@ -300,9 +310,10 @@ export default function PriceChart({
   const latest = range === "1d" && data?.live && last ? { ...last, c: data.live.price } : last;
   const focus = hover !== null && rows[hover] ? rows[hover] : latest;
   const base = range === "1d" ? previousClose ?? rows[0]?.c : rows[0]?.c;
-  const change = focus && base ? focus.c - base : null;
-  const changePct = change !== null && base ? (change / base) * 100 : null;
-  const up = (latest && base ? latest.c - base : 0) >= 0;
+  const movement = chartMovement(focus?.c, base, unit === "percent");
+  const change = movement?.change ?? null;
+  const changePct = movement?.percent ?? null;
+  const up = (chartMovement(latest?.c, base, unit === "percent")?.change ?? 0) >= 0;
   const color = up ? UP : DOWN;
   const focusUp = (change ?? 0) >= 0;
   const chartId = `${type}-${symbol}`.replace(/[^a-z0-9-]/gi, "");
@@ -323,12 +334,17 @@ export default function PriceChart({
   }
 
   const onMove = (chart: { activeTooltipIndex?: number | string | null }) => {
-    const index = Number(chart?.activeTooltipIndex);
-    setHover(Number.isFinite(index) ? index : null);
+    const raw = chart?.activeTooltipIndex;
+    const index = raw === undefined || raw === null ? NaN : Number(raw);
+    setHover(Number.isInteger(index) ? index : null);
   };
 
   return (
     <section className="rounded-2xl border border-[#222] bg-[#0d0d0d] p-4 sm:p-5" aria-label="Price chart">
+      <div className="mb-4 flex items-center justify-between gap-3">
+        <h2 className="text-base font-semibold text-gray-100">Price history</h2>
+        <button type="button" aria-pressed={expanded} onClick={() => setExpanded(value => !value)} className="rounded-lg border border-white/10 px-3 py-2 text-xs font-semibold text-gray-300 hover:bg-white/5">{expanded ? "Compact view" : "Expand chart"}</button>
+      </div>
       {/* Price for the hovered moment (or the latest) and its change over the range */}
       <div className="min-h-[60px]">
         {state.status === "ready" && focus ? (
@@ -337,18 +353,19 @@ export default function PriceChart({
             <p className="mt-0.5 text-sm font-medium tabular-nums" style={{ color: focusUp ? UP : DOWN }}>
               {change !== null &&
                 `${focusUp ? "+" : "-"}${unit === "percent" ? `${Math.abs(change).toFixed(3)} pts` : formatChange(Math.abs(change), focus?.c, unit, currency)}`}
-              {changePct !== null && ` (${Math.abs(changePct).toFixed(2)}%)`}
+              {changePct !== null && ` (${changePct >= 0 ? "+" : ""}${changePct.toFixed(2)}%)`}
               <span className="ml-1.5 font-normal text-[#777]">
                 {hover !== null && rows[hover] ? timeLabel(rows[hover].t, range, indian) : rangeLabel}
+                {change !== null && range === "1d" && previousClose === null ? " · from first bar" : ""}
               </span>
             </p>
           </>
-        ) : (
+        ) : state.status === "loading" ? (
           <div className="space-y-2">
             <div className="h-8 w-40 animate-pulse rounded bg-[#1a1a1a]" />
             <div className="h-4 w-28 animate-pulse rounded bg-[#181818]" />
           </div>
-        )}
+        ) : <p className="text-sm text-gray-400">Price history unavailable</p>}
       </div>
 
       <div className="mt-3">
@@ -372,7 +389,7 @@ export default function PriceChart({
 
         {state.status === "ready" && (
           <div onMouseLeave={() => setHover(null)}>
-            <div className={`h-[320px] ${drawing ? "cursor-copy" : "cursor-crosshair"}`}>
+            <div className={`${expanded ? "h-[470px] sm:h-[560px]" : "h-[320px] sm:h-[360px]"} ${drawing ? "cursor-copy" : "cursor-crosshair"}`}>
               <ResponsiveContainer width="100%" height="100%">
                 <ComposedChart
                   data={rows}
@@ -386,8 +403,13 @@ export default function PriceChart({
                     setDrawing(false);
                   }}
                 >
-                  <XAxis dataKey={xKey} type="number" domain={xDomain} hide allowDataOverflow />
-                  <YAxis domain={yDomain} hide allowDataOverflow />
+                  <CartesianGrid stroke="#26302d" strokeDasharray="3 5" vertical={false} />
+                  <XAxis dataKey={xKey} type="number" domain={xDomain} allowDataOverflow tickCount={5} ticks={timeAxis ? undefined : Array.from(new Set(Array.from({ length: Math.min(rows.length, 5) }, (_, i) => Math.round(i * (rows.length - 1) / Math.max(1, Math.min(rows.length, 5) - 1)))))}
+                    axisLine={false} tickLine={false} minTickGap={30} tick={{ fill: "#a3a3a3", fontSize: 10 }}
+                    tickFormatter={(value: number) => axisLabel(timeAxis ? value : rows[Math.round(value)]?.t ?? NaN, range === "1d", indian)} />
+                  <YAxis domain={yDomain} orientation="right" width={76} allowDataOverflow tickCount={5}
+                    axisLine={false} tickLine={false} tick={{ fill: "#a3a3a3", fontSize: 10 }}
+                    tickFormatter={(value: number) => fmt(value)} />
                   <Tooltip
                     cursor={{ stroke: "#666", strokeWidth: 1 }}
                     isAnimationActive={false}
@@ -444,7 +466,7 @@ export default function PriceChart({
             {showVolume && (
               <div className="h-[56px]">
                 <ResponsiveContainer width="100%" height="100%">
-                  <BarChart data={rows} syncId={chartId} margin={{ top: 0, right: 8, bottom: 0, left: 8 }} onMouseMove={onMove}>
+                  <BarChart data={rows} syncId={chartId} margin={{ top: 0, right: 84, bottom: 0, left: 8 }} onMouseMove={onMove}>
                     <XAxis dataKey={xKey} type="number" domain={xDomain} hide allowDataOverflow />
                     <YAxis hide />
                     <Tooltip content={() => null} cursor={{ fill: "#ffffff0d" }} />
@@ -461,7 +483,7 @@ export default function PriceChart({
             {showRsi && (
               <div className="mt-1 h-[72px]">
                 <ResponsiveContainer width="100%" height="100%">
-                  <LineChart data={rows} syncId={chartId} margin={{ top: 4, right: 8, bottom: 0, left: 8 }} onMouseMove={onMove}>
+                  <LineChart data={rows} syncId={chartId} margin={{ top: 4, right: 84, bottom: 0, left: 8 }} onMouseMove={onMove}>
                     <XAxis dataKey={xKey} type="number" domain={xDomain} hide allowDataOverflow />
                     <YAxis hide domain={[0, 100]} />
                     <ReferenceLine y={70} stroke={`${DOWN}66`} strokeDasharray="3 3" />
@@ -486,7 +508,7 @@ export default function PriceChart({
             aria-pressed={range === r.id}
             onClick={() => selectRange(r.id)}
             className={`shrink-0 rounded-full border px-3.5 py-1.5 text-xs font-semibold transition-colors ${
-              range === r.id ? "border-[#3a3a3a] bg-[#1f1f1f] text-white" : "border-[#262626] text-[#999] hover:text-white"
+              range === r.id ? "border-emerald-400/40 bg-emerald-400/10 text-emerald-300" : "border-[#262626] text-[#999] hover:text-white"
             }`}
           >
             {r.label}
@@ -550,9 +572,9 @@ export default function PriceChart({
       {data && (
         <p className="mt-3 text-[11px] text-[#666]">
           {unit === "currency" && currency ? `Prices in ${currency === "INR" ? "Indian rupees (₹)" : currency === "USD" ? "US dollars ($)" : currency}` : unit === "percent" ? "Yield in percent" : "Index points"}
-          {" · "}Source: {data.source}
+          {" · "}Chart time: {indian ? "IST" : "UTC"} · Source: {data.source}
           {data.live && data.source !== "Upstox" ? " (latest price: Upstox)" : ""}
-          {data.marketTime && ` · as of ${new Date(data.marketTime).toLocaleString("en-IN", { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" })}`}
+          {data.marketTime && ` · as of ${new Date(data.marketTime).toLocaleString("en-IN", { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit", timeZone: indian ? "Asia/Kolkata" : "UTC" })}`}
         </p>
       )}
     </section>

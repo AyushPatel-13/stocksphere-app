@@ -12,10 +12,12 @@ export default function AgentLauncher({
   symbol,
   companyName,
   onOpen,
+  compact = false,
 }: {
   symbol: string;
   companyName?: string;
   onOpen: () => void;
+  compact?: boolean;
 }) {
   const subject = companyName ? `${companyName} (${symbol})` : symbol;
 
@@ -24,7 +26,7 @@ export default function AgentLauncher({
       type="button"
       onClick={onOpen}
       aria-label={`Ask StockSphere AI about ${symbol}`}
-      className="group mt-[30px] flex w-full items-center gap-4 rounded-[16px] border border-[#222] bg-gradient-to-r from-[#111] via-[#111] to-green-500/[0.07] p-5 text-left transition hover:border-green-500/40 hover:to-green-500/[0.12] focus:outline-none focus-visible:border-green-500/60 focus-visible:ring-2 focus-visible:ring-green-500/30"
+      className={`group flex w-full items-center gap-4 rounded-[16px] border border-emerald-400/20 bg-gradient-to-r from-[#101416] to-[#12251f] p-5 text-left transition hover:border-green-500/40 focus:outline-none focus-visible:ring-2 focus-visible:ring-green-500/30 ${compact ? "" : "mt-[30px]"}`}
     >
       <span
         aria-hidden="true"
@@ -46,8 +48,8 @@ export default function AgentLauncher({
         </span>
       </span>
 
-      <span className="hidden shrink-0 items-center gap-2 rounded-[10px] bg-green-500 px-4 py-2.5 text-[13px] font-semibold text-black transition group-hover:bg-green-400 sm:flex">
-        Ask about {symbol}
+      <span className={`shrink-0 items-center gap-2 text-emerald-300 ${compact ? "flex" : "hidden sm:flex"}`}>
+        {!compact && `Ask about ${symbol}`}
         <span aria-hidden="true">→</span>
       </span>
     </button>

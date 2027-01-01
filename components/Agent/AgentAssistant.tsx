@@ -17,9 +17,11 @@ import AgentPanel from "./AgentPanel";
 export default function AgentAssistant({
   symbol,
   companyName,
+  compact = false,
 }: {
   symbol: string;
   companyName?: string;
+  compact?: boolean;
 }) {
   const [open, setOpen] = useState(false);
   const chat = useAgentChat({ symbol });
@@ -33,6 +35,7 @@ export default function AgentAssistant({
         symbol={symbol}
         companyName={companyName}
         onOpen={openPanel}
+        compact={compact}
       />
 
       <AgentPanel

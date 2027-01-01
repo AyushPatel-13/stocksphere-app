@@ -13,6 +13,8 @@ import { safeUrl } from "@/lib/services/marketNews";
 import QuoteFreshness from "@/components/Markets/QuoteFreshness";
 import PriceChart from "@/components/Charts/PriceChart";
 import TradePanel from "@/components/Stock/TradePanel";
+import TradingRange from "@/components/Stock/TradingRange";
+import { formatValue } from "@/lib/charts/format";
 import { exchangeLabel } from "@/lib/paper/ticket";
 import CompanyOverview from "@/components/Stock/CompanyOverview";
 import Financials from "@/components/Stock/Financials";
@@ -118,9 +120,9 @@ const SP_STYLES = `
   display: flex;
   flex-direction: column;
   gap: 18px;
-  background: #111;
-  border: 1px solid #222;
-  border-radius: 16px;
+  background: radial-gradient(ellipse at 90% 0%, #17332b, transparent 65%), #101416;
+  border: 1px solid #263630;
+  border-radius: 20px;
   padding: 20px;
 }
 .sp-symbol {
@@ -206,7 +208,7 @@ const SP_STYLES = `
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
   gap: 12px;
-  margin: 30px 0 0;
+  margin: 18px 0 0;
 }
 .sp-stat {
   min-width: 0;
@@ -219,7 +221,7 @@ const SP_STYLES = `
 .sp-stat:hover { border-color: #2e2e2e; }
 .sp-stat-label {
   margin-bottom: 6px;
-  color: #777;
+  color: #a3a3a3;
   font-size: 11px;
   font-weight: 600;
   letter-spacing: 0.06em;
@@ -448,6 +450,11 @@ export default async function StockPage({
       <RecentSearchTracker symbol={symbol} name={company?.name} />
 
       <div className="sp-shell sp-wide">
+        <div className="mb-5 flex flex-wrap items-center gap-2 text-sm text-gray-400">
+          <Link href="/explore" className="hover:text-emerald-300">Markets</Link>
+          <span aria-hidden="true">/</span>
+          <span className="font-medium text-gray-200">{symbol}</span>
+        </div>
         <div className="grid items-start gap-6 lg:grid-cols-[minmax(0,1fr)_360px]">
           <div className="min-w-0 lg:col-start-1 lg:row-start-1">
         <header className="sp-hero">
@@ -457,8 +464,8 @@ export default async function StockPage({
               <h1 className="sp-symbol">{symbol}</h1>
 
               <p className="sp-company">
-                {company?.name ?? companyName}
-                {(company?.name ?? companyName) ? " · " : ""}
+                {companyName ?? company?.name}
+                {(companyName ?? company?.name) ? " · " : ""}
                 {exchangeLabel("stock", symbol)}
               </p>
             </div>
@@ -510,13 +517,14 @@ export default async function StockPage({
         </div>
 
         <div className="sp-section">
-          <PriceChart type="stock" symbol={symbol} />
+          <PriceChart key={symbol} type="stock" symbol={symbol} initialRange="1d" />
         </div>
           </div>
 
           {/* Paper trading and the user's recorded holdings; beside the chart
               on desktop, straight after it on a phone. */}
-          <aside aria-label="Trade" className="min-w-0 lg:sticky lg:top-20 lg:col-start-2 lg:row-span-2 lg:row-start-1">
+          <aside aria-label="Research and trading" className="min-w-0 space-y-4 lg:col-start-2 lg:row-span-2 lg:row-start-1">
+            <AgentAssistant symbol={symbol} companyName={companyName ?? company?.name} compact />
             <TradePanel symbol={symbol} name={companyName ?? symbol.toUpperCase()} />
           </aside>
 
@@ -531,17 +539,23 @@ export default async function StockPage({
         </nav>
 
         <div id="overview" className="sp-anchor">
-        <h2 className="sp-section-title">Key stats</h2>
+        <h2 className="sp-section-title">Price performance</h2>
+        <div className="grid gap-3 sm:grid-cols-2">
+          <TradingRange label="Session range" low={low} high={high} price={livePrice} currency={statsCurrency} />
+          <TradingRange label={range52w && (!yearHistory?.fiftyTwoWeekHigh || !yearHistory?.fiftyTwoWeekLow) ? "Observed 1-year history range" : "52-week range"} low={range52w ? range52w.low : financials?.week52Low}
+            high={range52w ? range52w.high : financials?.week52High} price={livePrice} currency={statsCurrency} />
+        </div>
+        <h2 className="sp-section-title">Key statistics</h2>
         <dl className="sp-stats">
-          <Stat label="Open" value={open || "N/A"} />
+          <Stat label="Open" value={formatValue(open, "currency", statsCurrency)} />
 
-          <Stat label="High" value={high || "N/A"} />
+          <Stat label="High" value={formatValue(high, "currency", statsCurrency)} />
 
-          <Stat label="Low" value={low || "N/A"} />
+          <Stat label="Low" value={formatValue(low, "currency", statsCurrency)} />
 
           <Stat
             label="Previous Close"
-            value={previousClose || "N/A"}
+            value={formatValue(previousClose, "currency", statsCurrency)}
           />
 
           <Stat
@@ -555,13 +569,13 @@ export default async function StockPage({
           />
 
           <Stat
-            label="52W High"
-            value={financials?.week52High ?? range52w?.high ?? "N/A"}
+            label={range52w && (!yearHistory?.fiftyTwoWeekHigh || !yearHistory?.fiftyTwoWeekLow) ? "History high (1Y request)" : "52W High"}
+            value={formatValue(range52w ? range52w.high : financials?.week52High, "currency", statsCurrency)}
           />
 
           <Stat
-            label="52W Low"
-            value={financials?.week52Low ?? range52w?.low ?? "N/A"}
+            label={range52w && (!yearHistory?.fiftyTwoWeekHigh || !yearHistory?.fiftyTwoWeekLow) ? "History low (1Y request)" : "52W Low"}
+            value={formatValue(range52w ? range52w.low : financials?.week52Low, "currency", statsCurrency)}
           />
 
           <Stat
@@ -628,8 +642,6 @@ export default async function StockPage({
         </div>
 
         <Peers symbol={symbol} />
-
-        <AgentAssistant symbol={symbol} companyName={company?.name} />
 
         <h2 id="news" className="sp-section-title sp-anchor">Latest News</h2>
 
