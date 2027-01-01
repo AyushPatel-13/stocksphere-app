@@ -349,19 +349,19 @@ export function createHistoryLoader(deps: HistoryDeps = DEFAULT_DEPS) {
     const barVolume = range === "1d" ? sessionVolume(kept) : null;
     const candles = range === "1d" ? withoutCumulativeLastBar(kept) : kept;
 
-    const previousClose =
+    // Both lookups depend on the chart bars, not on each other. Start them
+    // together; the quote is still accepted only for the same session.
+    const previousClosePromise =
       range === "1d" && source === "Yahoo"
-        ? (await dailyPreviousClose(asset, candles[0].t)) ?? series.previousClose
-        : series.previousClose;
-
-    // The quote's price for an Indian listing, only when it traded on the same
-    // day as the bars: a newer session's price against an older day's previous
-    // close would give a wrong change. A BSE chart keeps its own BSE prices.
-    let live: LiveQuote | null = null;
-    if (range === "1d" && deps.getUpstoxLive && (asset.upstoxKey || asset.upstoxSymbol) && !asset.yahoo.endsWith(".BO")) {
-      const quote = await deps.getUpstoxLive(asset).catch(() => null);
-      if (quote && istDay(Date.parse(quote.time)) === istDay(candles[candles.length - 1].t)) live = quote;
-    }
+        ? dailyPreviousClose(asset, candles[0].t)
+        : Promise.resolve(series.previousClose);
+    const livePromise =
+      range === "1d" && deps.getUpstoxLive && (asset.upstoxKey || asset.upstoxSymbol) && !asset.yahoo.endsWith(".BO")
+        ? deps.getUpstoxLive(asset).catch(() => null)
+        : Promise.resolve(null);
+    const [dailyClose, candidate] = await Promise.all([previousClosePromise, livePromise]);
+    const previousClose = dailyClose ?? series.previousClose;
+    const live = candidate && istDay(Date.parse(candidate.time)) === istDay(candles[candles.length - 1].t) ? candidate : null;
 
     const history: History = {
       type: asset.type,

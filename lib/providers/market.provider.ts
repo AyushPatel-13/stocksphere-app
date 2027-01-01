@@ -1,3 +1,4 @@
+import { createRequestCache } from "../utils/requestCache";
 import { getNseEquityMaster } from "../apis/nseEquityMaster";
 import { withPromiseDeadline } from "../utils/promiseDeadline";
 import { loadIndianQuoteBatch } from "./indianQuoteBatch";
@@ -202,12 +203,37 @@ export async function withYahooFill(
  * Yahoo went first on 25 Oct 2026: Twelve Data's free credits ran out within
  * minutes of normal browsing, and every quote then fell through to Yahoo anyway.
  */
+// Research and valuation ask for the same quote in parallel. Share only
+// in-flight default-provider work, never retain a completed price here.
+export function createConcurrentQuoteLookup(lookup: (symbol: string) => Promise<AssetQuote | null>) {
+  const pending = createRequestCache<AssetQuote | null>({
+    ttlMs: 0, maxEntries: 1, maxPending: 128, cacheable: () => false,
+  });
+  return (symbol: string) => pending.load(symbol, () => lookup(symbol)) ?? lookup(symbol);
+}
+const concurrentDefaultQuote = createConcurrentQuoteLookup((symbol) =>
+  loadMarketQuote(symbol, getTwelveQuote, getAlphaQuote, getYahooQuote, getYahooChartQuote)
+);
+
 export async function getMarketQuote(
   symbol: string,
   lookupTwelve: TwelveQuoteLookup = getTwelveQuote,
   lookupAlpha: AlphaQuoteLookup = getAlphaQuote,
   lookupYahoo: YahooQuoteLookup = getYahooQuote,
   lookupChart: ChartQuoteLookup = getYahooChartQuote
+): Promise<AssetQuote | null> {
+  if (lookupTwelve === getTwelveQuote && lookupAlpha === getAlphaQuote && lookupYahoo === getYahooQuote && lookupChart === getYahooChartQuote) {
+    return concurrentDefaultQuote(symbol);
+  }
+  return loadMarketQuote(symbol, lookupTwelve, lookupAlpha, lookupYahoo, lookupChart);
+}
+
+async function loadMarketQuote(
+  symbol: string,
+  lookupTwelve: TwelveQuoteLookup,
+  lookupAlpha: AlphaQuoteLookup,
+  lookupYahoo: YahooQuoteLookup,
+  lookupChart: ChartQuoteLookup
 ): Promise<AssetQuote | null> {
   // 🇮🇳 INDIA → UPSTOX PRIMARY
   //

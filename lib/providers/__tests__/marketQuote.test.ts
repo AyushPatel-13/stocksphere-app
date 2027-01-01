@@ -387,3 +387,27 @@ test("invalid numeric provider prices do not stop the next provider", async () =
   assert.equal(quote?.price, 232.5);
   assert.deepEqual(calls, ["twelve:AAPL", "alpha:AAPL", "yahoo:AAPL"]);
 });
+
+import { createConcurrentQuoteLookup } from "@/lib/providers/market.provider";
+
+test("simultaneous research quote requests share work, never cache completed prices", async () => {
+  let calls = 0;
+  const lookup = createConcurrentQuoteLookup(async symbol => ({ symbol, price: ++calls }));
+  const results = await Promise.all([lookup("TCS.NS"), lookup("TCS.NS"), lookup("TCS.BSE")]);
+  assert.equal(calls, 2);
+  assert.deepEqual(results[0], results[1]);
+  assert.equal(results[2]?.symbol, "TCS.BSE");
+  assert.equal((await lookup("TCS.NS"))?.price, 3);
+});
+
+test("failed concurrent quote requests are retryable", async () => {
+  let calls = 0;
+  const lookup = createConcurrentQuoteLookup(async symbol => {
+    if (++calls === 1) throw new Error("upstream");
+    return { symbol, price: 1 };
+  });
+  const failed = await Promise.allSettled([lookup("AAPL"), lookup("AAPL")]);
+  assert.ok(failed.every(result => result.status === "rejected"));
+  assert.equal(calls, 1);
+  assert.equal((await lookup("AAPL"))?.price, 1);
+});

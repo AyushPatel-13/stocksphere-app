@@ -1,7 +1,7 @@
 import { stockRouteSymbol } from "@/lib/validation/symbol";
 import { dailyTrend, earningsYield } from "@/lib/services/research";
 import Link from "next/link";
-import type { ReactNode } from "react";
+import { Suspense, type ReactNode } from "react";
 
 import WatchlistButton from "../../WatchlistButton";
 import RecentSearchTracker from "@/app/RecentSearchTracker";
@@ -21,15 +21,11 @@ import Financials from "@/components/Stock/Financials";
 import Peers from "@/components/Stock/Peers";
 import AgentAssistant from "@/components/Agent/AgentAssistant";
 import { StockAvatar } from "@/components/Markets/StockBits";
-import { getPrice } from "@/lib/services/price";
 import { indianStockHref } from "@/lib/search/canonical";
 import { retiredListing } from "@/lib/search/renames";
-import { getCompany } from "@/lib/services/company";
-import { getNews } from "@/lib/services/news";
 import type { NewsArticle } from "@/lib/types/news";
-import { getFinancials } from "@/lib/services/financials";
-import { fiftyTwoWeekRange, getHistory, resolveAsset } from "@/lib/services/history";
-import { getYahooDividends, getYahooFundamentals } from "@/lib/apis/yahooFundamentals";
+import { fiftyTwoWeekRange } from "@/lib/services/history";
+import { startStockPageData, type StockPageData } from "@/lib/services/stockPageData";
 import { getCompanySummary } from "@/lib/apis/wikipedia";
 import { buildFiscalYearPe, buildKeyStats, formatMarketCap, peBasis } from "@/lib/services/keyStats";
 import {
@@ -322,19 +318,8 @@ export default async function StockPage({
       </main>
     );
   }
-  // Independent lookups, fetched together rather than one after another.
-  // Reuse the chart history for range and trend calculations.
-  const asset = resolveAsset("stock", symbol);
-  const [quote, company, news, financials, yearHistory, yahooFundamentals, dividends] = await Promise.all([
-    getPrice(symbol),
-    getCompany(symbol),
-    getNews(symbol),
-    getFinancials(symbol),
-    asset ? getHistory(asset, "1y").catch(() => null) : Promise.resolve(null),
-    asset ? getYahooFundamentals(asset.yahoo).catch(() => null) : Promise.resolve(null),
-    asset ? getYahooDividends(asset.yahoo).catch(() => null) : Promise.resolve(null),
-  ]);
-  const range52w = fiftyTwoWeekRange(yearHistory);
+  const data = startStockPageData(symbol);
+  const { quote, company, found } = await data.primary;
 
   // A listing that was renamed or demerged (an old link, a saved holding):
   // point to what trades now instead of a page no provider can price.
@@ -364,7 +349,7 @@ export default async function StockPage({
 
   // No provider knows this symbol at all: say so, instead of an empty page
   // full of "N/A" that reads like a broken stock.
-  if (!quote && !company && !yearHistory) {
+  if (!found) {
     return (
       <div className="sp-root">
         <style>{SP_STYLES}</style>
@@ -386,36 +371,7 @@ export default async function StockPage({
     );
   }
 
-  // Figures the main providers don't carry (Upstox has no market cap, EPS,
-  // dividends or descriptions): Yahoo fundamentals and dividends, and a
-  // Wikipedia summary for the overview. Each is labelled with its source.
-  const companyName = yearHistory?.name ?? (company?.name ? titleCase(company.name) : null);
-  const wiki = !company?.description && companyName ? await getCompanySummary(companyName).catch(() => null) : null;
-  const trend = yearHistory?.interval === "1d" ? dailyTrend(yearHistory.candles) : null;
-  const keyStats = buildKeyStats({
-    price: typeof quote?.price === "number" ? quote.price : null,
-    provider: financials,
-    providerName: quote?.currency === "INR" ? "Upstox" : "Finnhub",
-    currency: quote?.currency ?? null,
-    yahoo: yahooFundamentals,
-    dividends,
-  });
-  const yieldPct = earningsYield(keyStats.pe?.value);
-  const statsCurrency = quote?.currency ?? asset?.currency ?? null;
-  const fiscalPe = buildFiscalYearPe(keyStats.marketCap, yahooFundamentals, statsCurrency);
-  const primaryPeBasis = peBasis(keyStats.pe);
-  const overview = company
-    ? { ...company, description: company.description || wiki?.text || "" }
-    : wiki
-      ? { symbol, name: companyName ?? symbol, exchange: "", country: "", currency: statsCurrency ?? "", sector: "", industry: "", marketCap: 0, logo: "", website: "", description: wiki.text }
-      : null;
-  // This page used to carry a hardcoded stockData table (ten entries: name,
-  // price, change, and a description for four of them) plus a `stock` fallback
-  // that read it. Both are gone. Prices and changes have come from the live
-  // quote for a while, and CompanyOverview now takes the live company profile,
-  // so the table's last property — a description for the four US symbols — was
-  // the only thing it still supplied, and the live profile is the honest
-  // source for that even when it comes back empty.
+  const companyName = company?.name ? titleCase(company.name) : data.asset?.name ?? null;
   const livePrice =
     quote?.price;
 
@@ -424,12 +380,6 @@ export default async function StockPage({
 
   const liveChangePercent =
     quote?.changePercent;
-
-  const open = quote?.open;
-  const high = quote?.high;
-  const low = quote?.low;
-  const volume = quote?.volume;
-  const previousClose = quote?.previousClose;
 
   const currencySymbol =
     quote?.currency === "USD"
@@ -532,6 +482,83 @@ export default async function StockPage({
           </aside>
 
           <div className="min-w-0 lg:col-start-1 lg:row-start-2">
+        <Suspense fallback={<SectionLoading label="Loading stock statistics and research" />}>
+          <StockDetails data={data} symbol={symbol} quote={quote} company={company} />
+        </Suspense>
+        <div id="financials" className="sp-anchor">
+          <Financials symbol={symbol} />
+        </div>
+
+        <Peers symbol={symbol} />
+
+        <h2 id="news" className="sp-section-title sp-anchor">Latest News</h2>
+
+        <Suspense fallback={<SectionLoading label="Loading latest news" />}>
+          <StockNews news={data.news} />
+        </Suspense>
+
+        {/* Community board: sentiment from real posts, then the stock's
+            discussion. Replaces the per-device BullBearVote and
+            StockDiscussion, which nobody else could see. */}
+        <div id="community" className="sp-anchor">
+          <StockBoard symbol={symbol} />
+          <StockTheses symbol={symbol} />
+        </div>
+
+        <div id="events" className="sp-anchor">
+          <StockEvents symbol={symbol} />
+          <p className="mt-3 flex flex-wrap gap-x-4 gap-y-1 text-sm">
+            <Link href="/earnings" className="text-[#888] hover:text-white">Earnings rooms →</Link>
+            <Link href="/impact" className="text-[#888] hover:text-white">Impact map →</Link>
+            <Link href={`/theses?symbol=${encodeURIComponent(symbol.toUpperCase())}`} className="text-[#888] hover:text-white">Theses →</Link>
+          </p>
+        </div>
+          </div>
+        </div>
+      </div>
+    </div>
+  );
+}
+
+
+type Primary = Awaited<StockPageData["primary"]>;
+
+function SectionLoading({ label }: { label: string }) {
+  return <div role="status" className="my-6 rounded-2xl border border-[#222] bg-[#111] p-5 text-sm text-gray-400">
+    {label}…
+    <div aria-hidden="true" className="mt-4 h-16 animate-pulse rounded-xl bg-[#1b1b1b] motion-reduce:animate-none" />
+  </div>;
+}
+
+async function StockDetails({ data, symbol, quote, company }: { data: StockPageData; symbol: string; quote: Primary["quote"]; company: Primary["company"] }) {
+  const [financials, yearHistory, yahooFundamentals, dividends] = await Promise.all([
+    data.financials, data.yearHistory, data.fundamentals, data.dividends,
+  ]);
+  const asset = data.asset;
+  const range52w = fiftyTwoWeekRange(yearHistory);
+  const livePrice = quote?.price;
+  const open = quote?.open;
+  const high = quote?.high;
+  const low = quote?.low;
+  const volume = quote?.volume;
+  const previousClose = quote?.previousClose;
+  const currencySymbol = quote?.currency === "USD" ? "$" : "₹";
+  const companyName = yearHistory?.name ?? (company?.name ? titleCase(company.name) : null);
+  const trend = yearHistory?.interval === "1d" ? dailyTrend(yearHistory.candles) : null;
+  const keyStats = buildKeyStats({
+    price: typeof quote?.price === "number" ? quote.price : null,
+    provider: financials,
+    providerName: quote?.currency === "INR" ? "Upstox" : "Finnhub",
+    currency: quote?.currency ?? null,
+    yahoo: yahooFundamentals,
+    dividends,
+  });
+  const yieldPct = earningsYield(keyStats.pe?.value);
+  const statsCurrency = quote?.currency ?? asset?.currency ?? null;
+  const fiscalPe = buildFiscalYearPe(keyStats.marketCap, yahooFundamentals, statsCurrency);
+  const primaryPeBasis = peBasis(keyStats.pe);
+  return (
+    <>
         <nav aria-label="Sections" className="sp-tabs">
           <a href="#overview">Overview</a>
           {trend && <a href="#trend">Trend</a>}
@@ -623,7 +650,9 @@ export default async function StockPage({
             ))}
         </ul>
 
-        <CompanyOverview company={overview} source={!company?.description && wiki ? { label: "Wikipedia", url: wiki.url } : null} />
+        <Suspense fallback={<SectionLoading label="Loading company overview" />}>
+          <CompanyDescription company={company} companyName={companyName} symbol={symbol} statsCurrency={statsCurrency} />
+        </Suspense>
         </div>
 
         {trend && yearHistory && (
@@ -640,15 +669,25 @@ export default async function StockPage({
             </p>
           </section>
         )}
-        <div id="financials" className="sp-anchor">
-          <Financials symbol={symbol} />
-        </div>
+    </>
+  );
+}
 
-        <Peers symbol={symbol} />
+async function CompanyDescription({ company, companyName, symbol, statsCurrency }: { company: Primary["company"]; companyName: string | null; symbol: string; statsCurrency: string | null }) {
+  const wiki = !company?.description && companyName ? await getCompanySummary(companyName).catch(() => null) : null;
+  const overview = company
+    ? { ...company, description: company.description || wiki?.text || "" }
+    : wiki
+      ? { symbol, name: companyName ?? symbol, exchange: "", country: "", currency: statsCurrency ?? "", sector: "", industry: "", marketCap: 0, logo: "", website: "", description: wiki.text }
+      : null;
+  return <CompanyOverview company={overview} source={!company?.description && wiki ? { label: "Wikipedia", url: wiki.url } : null} />;
+}
 
-        <h2 id="news" className="sp-section-title sp-anchor">Latest News</h2>
-
-        <div className="sp-news">
+async function StockNews({ news: promisedNews }: { news: StockPageData["news"] }) {
+  const news = await promisedNews;
+  if (!news) return <p className="sp-empty">Recent news is temporarily unavailable.</p>;
+  return (
+<div className="sp-news">
           {(news as NewsArticle[]).slice(0, 10).map((item) => {
             const url = safeUrl(item.url);
             const image = safeUrl(item.image);
@@ -678,26 +717,5 @@ export default async function StockPage({
             </p>
           ) : null}
         </div>
-
-        {/* Community board: sentiment from real posts, then the stock's
-            discussion. Replaces the per-device BullBearVote and
-            StockDiscussion, which nobody else could see. */}
-        <div id="community" className="sp-anchor">
-          <StockBoard symbol={symbol} />
-          <StockTheses symbol={symbol} />
-        </div>
-
-        <div id="events" className="sp-anchor">
-          <StockEvents symbol={symbol} />
-          <p className="mt-3 flex flex-wrap gap-x-4 gap-y-1 text-sm">
-            <Link href="/earnings" className="text-[#888] hover:text-white">Earnings rooms →</Link>
-            <Link href="/impact" className="text-[#888] hover:text-white">Impact map →</Link>
-            <Link href={`/theses?symbol=${encodeURIComponent(symbol.toUpperCase())}`} className="text-[#888] hover:text-white">Theses →</Link>
-          </p>
-        </div>
-          </div>
-        </div>
-      </div>
-    </div>
   );
 }

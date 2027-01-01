@@ -4,7 +4,7 @@ import { useCallback, useState } from "react";
 
 import { useAgentChat } from "@/lib/agent/client/useAgentChat";
 import AgentLauncher from "./AgentLauncher";
-import AgentPanel from "./AgentPanel";
+import AgentPanel from "./DeferredAgentPanel";
 
 /**
  * The StockSphere AI feature as the Stock Page sees it: one component, one
@@ -24,9 +24,10 @@ export default function AgentAssistant({
   compact?: boolean;
 }) {
   const [open, setOpen] = useState(false);
+  const [opened, setOpened] = useState(false);
   const chat = useAgentChat({ symbol });
 
-  const openPanel = useCallback(() => setOpen(true), []);
+  const openPanel = useCallback(() => { setOpened(true); setOpen(true); }, []);
   const closePanel = useCallback(() => setOpen(false), []);
 
   return (
@@ -38,12 +39,12 @@ export default function AgentAssistant({
         compact={compact}
       />
 
-      <AgentPanel
+      {opened && <AgentPanel
         open={open}
         onClose={closePanel}
         symbol={symbol}
         chat={chat}
-      />
+      />}
     </>
   );
 }

@@ -12,7 +12,7 @@ import AgentMessages from "./AgentMessages";
  *
  * Rendered as a right-hand sheet rather than a modal: the stock page stays
  * visible and usable beside it, which is the point — the user is asking about
- * what is on the page. It is always mounted and slid out of view when closed,
+ * what is on the page. After the first open it stays mounted and slides out of view when closed,
  * so the transcript survives a close/reopen and the slide animates in both
  * directions. While closed it is `inert`, which keeps it out of the tab order
  * and the accessibility tree without a focus trap, so keyboard users are never

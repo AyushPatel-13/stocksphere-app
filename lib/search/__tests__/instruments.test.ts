@@ -183,3 +183,59 @@ test("Indian ETFs are recognised from fund-house naming", async () => {
   assert.equal(results.find((r) => r.symbol === "TATAGOLD")?.type, "etf");
   assert.equal(results.find((r) => r.symbol === "TATASTEEL")?.type, "stock");
 });
+
+test("concurrent identical searches share provider work without crossing filters", async () => {
+  let calls = 0;
+  let release!: () => void;
+  const gate = new Promise<void>(resolve => { release = resolve; });
+  const search = createInstrumentSearch(deps({
+    searchIndian: async () => { calls++; await gate; return []; },
+    searchUs: async () => [],
+  }));
+  const a = search("tcs");
+  const b = search("TCS");
+  const c = search("tcs", 8, { market: "India" });
+  await new Promise(resolve => setImmediate(resolve));
+  assert.equal(calls, 2);
+  release();
+  const [first, second] = await Promise.all([a, b, c]);
+  assert.deepEqual(first, second);
+  await search("tcs");
+  assert.equal(calls, 2);
+});
+
+test("a coalesced partial search is retried and doesn't poison the cache", async () => {
+  let calls = 0;
+  const search = createInstrumentSearch(deps({
+    searchIndian: async () => { calls++; return null; },
+    searchUs: async () => [],
+  }));
+  const results = await Promise.all([search("tcs"), search("tcs")]);
+  assert.ok(results.every(result => result.partial));
+  assert.equal(calls, 1);
+  await search("tcs");
+  assert.equal(calls, 2);
+});
+
+test("at the pending search limit, local results remain available as partial", async () => {
+  let release!: () => void;
+  const gate = new Promise<void>(resolve => { release = resolve; });
+  let calls = 0;
+  const search = createInstrumentSearch(deps({
+    searchIndian: async () => { calls++; await gate; return []; },
+    searchUs: async () => [],
+  }));
+  const pending = Array.from({ length: 64 }, (_, i) => search("fixture" + i));
+  await new Promise(resolve => setImmediate(resolve));
+  try {
+    const overflow = await search("TCS");
+    assert.equal(overflow.partial, true);
+    assert.ok(overflow.results.some(result => result.symbol === "TCS"));
+    assert.equal(calls, 64);
+  } finally {
+    release();
+  }
+  await Promise.all(pending);
+  assert.equal((await search("TCS")).partial, false);
+  assert.equal(calls, 65);
+});

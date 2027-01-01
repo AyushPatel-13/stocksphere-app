@@ -1,3 +1,4 @@
+import { createRequestCache } from "../utils/requestCache";
 import { searchFinnhubSymbols, type FinnhubSymbolMatch } from "../apis/finnhub";
 import { searchUpstoxEquityCandidates, type UpstoxEquityCandidate } from "../apis/upstox";
 import { BONDS, CRYPTO, ETFS } from "../data/assets";
@@ -335,7 +336,10 @@ function cacheKey(query: string, limit: number, filters: SearchFilters): string 
 }
 
 export function createInstrumentSearch(deps: SearchDeps = DEFAULT_DEPS) {
-  const cache = new Map<string, { at: number; response: SearchResponse }>();
+  const cache = createRequestCache<SearchResponse>({
+    ttlMs: CACHE_TTL_MS, maxEntries: CACHE_MAX, maxPending: 64,
+    cacheable: (value) => !value.partial, now: deps.now,
+  });
   const timeoutMs = deps.timeoutMs ?? PROVIDER_TIMEOUT_MS;
 
   return async function searchInstruments(
@@ -347,7 +351,7 @@ export function createInstrumentSearch(deps: SearchDeps = DEFAULT_DEPS) {
     const text = query.trim().slice(0, MAX_QUERY_LENGTH);
     const key = cacheKey(text, capped, filters);
     const hit = cache.get(key);
-    if (hit && deps.now() - hit.at < CACHE_TTL_MS) return hit.response;
+    if (hit) return hit;
 
     const lowerQuery = text.toLowerCase().replace(/\.(ns|bse|bo)$/, "");
     // A symbol that no longer trades (TATAMOTORS, ZOMATO) is never offered: it
@@ -358,41 +362,38 @@ export function createInstrumentSearch(deps: SearchDeps = DEFAULT_DEPS) {
       matchesFilters(candidate, filters);
     const local = LOCAL.filter(keep);
 
-    let partial = false;
-    let indian: Candidate[] = [];
-    let us: Candidate[] = [];
+    const request = cache.load(key, async () => {
+      let partial = false;
+      let indian: Candidate[] = [];
+      let us: Candidate[] = [];
 
-    if (lowerQuery.length >= MIN_REMOTE_QUERY) {
-      const bare = text.replace(/\.(NS|BSE|BO)$/i, "");
-      // Sources that can't hold anything the filters allow aren't asked.
-      const askIndian = sourceAllowed(filters, ["stock", "etf"], "India", ["NSE", "BSE"]);
-      const askUs = sourceAllowed(filters, ["stock", "etf"], "US", ["US"]);
-      const [indianRows, usRows] = await Promise.all([
-        askIndian ? withTimeout(() => deps.searchIndian(bare, 15), timeoutMs) : Promise.resolve([]),
-        askUs ? withTimeout(() => deps.searchUs(bare, 10), timeoutMs) : Promise.resolve([]),
-      ]);
+      if (lowerQuery.length >= MIN_REMOTE_QUERY) {
+        const bare = text.replace(/\.(NS|BSE|BO)$/i, "");
+        // Sources that can't hold anything the filters allow aren't asked.
+        const askIndian = sourceAllowed(filters, ["stock", "etf"], "India", ["NSE", "BSE"]);
+        const askUs = sourceAllowed(filters, ["stock", "etf"], "US", ["US"]);
+        const [indianRows, usRows] = await Promise.all([
+          askIndian ? withTimeout(() => deps.searchIndian(bare, 15), timeoutMs) : Promise.resolve([]),
+          askUs ? withTimeout(() => deps.searchUs(bare, 10), timeoutMs) : Promise.resolve([]),
+        ]);
 
-      // Providers sometimes return loose matches (Finnhub answers "spy" with
-      // unrelated tickers); a result must actually contain what was typed.
-      if (indianRows) indian = fromUpstox(indianRows).filter(keep);
-      else partial = true;
-      if (usRows) us = fromFinnhub(usRows).filter(keep);
-      else partial = true;
-    }
+        // Providers sometimes return loose matches (Finnhub answers "spy" with
+        // unrelated tickers); a result must actually contain what was typed.
+        if (indianRows) indian = fromUpstox(indianRows).filter(keep);
+        else partial = true;
+        if (usRows) us = fromFinnhub(usRows).filter(keep);
+        else partial = true;
+      }
 
-    const response: SearchResponse = {
-      query: text,
-      results: rankResults([local, indian, us], text, capped),
-      partial,
-    };
-
-    // An incomplete answer is not kept, so the next keystroke retries the source.
-    if (!partial) {
-      if (cache.size >= CACHE_MAX) cache.delete(cache.keys().next().value as string);
-      cache.set(key, { at: deps.now(), response });
-    }
-
-    return response;
+      return {
+        query: text,
+        results: rankResults([local, indian, us], text, capped),
+        partial,
+      };
+    });
+    // At capacity still serve the same ranked local matches, honestly marked
+    // partial. Don't start another unbounded external provider request.
+    return request ?? { query: text, results: rankResults([local], text, capped), partial: true };
   };
 }
 

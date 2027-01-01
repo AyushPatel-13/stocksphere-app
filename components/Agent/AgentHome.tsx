@@ -3,7 +3,7 @@
 import { useCallback, useState } from "react";
 
 import { useAgentChat } from "@/lib/agent/client/useAgentChat";
-import AgentPanel from "./AgentPanel";
+import AgentPanel from "./DeferredAgentPanel";
 
 /**
  * The StockSphere AI feature as the Home page sees it.
@@ -38,9 +38,10 @@ import AgentPanel from "./AgentPanel";
  */
 export default function AgentHome() {
   const [open, setOpen] = useState(false);
+  const [opened, setOpened] = useState(false);
   const chat = useAgentChat({ symbol: null });
 
-  const openPanel = useCallback(() => setOpen(true), []);
+  const openPanel = useCallback(() => { setOpened(true); setOpen(true); }, []);
   const closePanel = useCallback(() => setOpen(false), []);
 
   return (
@@ -98,12 +99,12 @@ export default function AgentHome() {
         </button>
       </div>
 
-      <AgentPanel
+      {opened && <AgentPanel
         open={open}
         onClose={closePanel}
         symbol={null}
         chat={chat}
-      />
+      />}
     </>
   );
 }
