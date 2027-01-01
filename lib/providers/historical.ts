@@ -1,3 +1,5 @@
+import { getYahooSeries } from "../apis/yahooChart";
+import { yahooTickerFor, isIndianListing } from "./yahooFallback";
 import { getHistoricalData } from "../apis/twelvedata";
 import { searchUpstoxEquity } from "../apis/upstox";
 import {
@@ -8,7 +10,7 @@ import { normalizeUpstoxCandles } from "../adapters/historical";
 import { HistoricalPayload, HistoricalRange } from "../types/historical";
 import {
   bareIndianSymbol,
-  isIndianEquitySymbol,
+  isBseListing,
 } from "../data/instruments/india";
 
 /**
@@ -87,11 +89,7 @@ const MAX_LOOKBACK_YEARS = 9;
 // by TwelveData instead, which returned NYSE ADR candles in USD for it — a
 // different security on a different exchange, drawn on the stock page chart.
 function isIndianSymbol(symbol: string): boolean {
-  return (
-    symbol.endsWith(".NS") ||
-    symbol.endsWith(".BSE") ||
-    isIndianEquitySymbol(symbol)
-  );
+  return isIndianListing(symbol);
 }
 
 // The bare NSE trading symbol Upstox's instrument search expects. Shared with
@@ -147,6 +145,7 @@ export async function fetchIndianHistorical(
   lookupInstrument: IndianInstrumentLookup = searchUpstoxEquity,
   lookupCandles: IndianCandleLookup = getUpstoxHistoricalCandles
 ) {
+  if (isBseListing(symbol)) return null;
   try {
     // ".NS"/".BSE" is dropped for this Upstox instrument lookup only. Upstox has
     // no suffix concept and its search is an exact match on the NSE trading
@@ -228,8 +227,22 @@ export async function fetchHistorical(
   range?: HistoricalRange,
   lookupIndianInstrument: IndianInstrumentLookup = searchUpstoxEquity,
   lookupIndianCandles: IndianCandleLookup = getUpstoxHistoricalCandles,
-  lookupGlobalHistorical: GlobalHistoricalLookup = getHistoricalData
+  lookupGlobalHistorical: GlobalHistoricalLookup = getHistoricalData,
+  lookupChart: typeof getYahooSeries = getYahooSeries
 ) {
+  if (isBseListing(symbol)) {
+    try {
+      const ticker = yahooTickerFor(symbol);
+      const window = range === "max" ? "max" : range ? "1y" : "5y";
+      const series = await lookupChart(ticker, window, "1d");
+      if (!series || (series.symbol && series.symbol.toUpperCase() !== ticker) || (series.currency && series.currency !== "INR")) return null;
+      const data = normalizeUpstoxCandles(series.candles.map(c => [
+        new Date(c.t).toISOString().slice(0, 10), c.o, c.h, c.l, c.c, c.v,
+      ]));
+      if (series.candles.length && !data.values.length) return null;
+      return { provider: "Yahoo", data };
+    } catch { return null; }
+  }
   if (isIndianSymbol(symbol)) {
     return fetchIndianHistorical(
       symbol,

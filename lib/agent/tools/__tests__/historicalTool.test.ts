@@ -440,22 +440,22 @@ test("all four Indian symbols produce a newest-first payload of real candles", a
   }
 });
 
-test("'.BSE' is stripped for the Upstox lookup, and still routes to Upstox", async () => {
+test("BSE historical data uses the same BSE listing rather than NSE", async () => {
   const instrument = spyInstrument({ instrument_key: "NSE_EQ|INE002A01018" });
   const indianCandles = spyCandles(relianceCandles);
   const global = spyGlobal(globalPayload(30));
-
-  const result = await fetchHistorical(
-    "RELIANCE.BSE",
-    "1m",
-    instrument.lookup,
-    indianCandles.lookup,
-    global.lookup
-  );
-
-  assert.deepEqual(instrument.calls, ["RELIANCE"]);
-  assert.equal(result?.provider, "Upstox");
-  assert.equal(global.calls.length, 0);
+  for (const symbol of ["RELIANCE.BSE", "RELIANCE.BO"]) {
+    const result = await fetchHistorical(symbol, "1m", instrument.lookup, indianCandles.lookup, global.lookup,
+      async (ticker, window, interval) => {
+        assert.deepEqual([ticker, window, interval], ["RELIANCE.BO", "1y", "1d"]);
+        return { symbol: ticker, currency: "INR", candles: [{ t: Date.parse("2026-09-25"), o: 100, h: 110, l: 90, c: 105, v: 12 }] } as never;
+      });
+    assert.equal(result?.provider, "Yahoo");
+    assert.equal(result?.data.values[0].close, 105);
+  }
+  assert.deepEqual(instrument.calls, []);
+  assert.deepEqual(indianCandles.calls, []);
+  assert.deepEqual(global.calls, []);
 });
 
 test("a non-Indian symbol goes to TwelveData and never touches Upstox", async () => {
@@ -482,7 +482,7 @@ test("an Indian symbol is never sent to a global provider, suffixed or bare", as
   // TwelveData answers "INFY" with the NYSE ADR in USD at 10.53 and Yahoo
   // agrees — a different security from Infosys Ltd on NSE at ~1,000. So the
   // global path must not be reached at all, with either spelling.
-  for (const symbol of ["TCS.NS", "INFY.NS", "RELIANCE.NS", "HDFCBANK.NS", "TCS.BSE", "INFY.BSE"]) {
+  for (const symbol of ["TCS.NS", "INFY.NS", "RELIANCE.NS", "HDFCBANK.NS"]) {
     const instrument = spyInstrument({ instrument_key: "NSE_EQ|INE009A01021" });
     const indianCandles = spyCandles(infyCandles);
     const global = spyGlobal(globalPayload(30));

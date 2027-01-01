@@ -70,13 +70,13 @@ export function normalizeUpstoxPrice(
 
   return {
     price: quote.price,
-    change: quote.change ?? 0,
-    changePercent: quote.changePercent ?? 0,
-    open: quote.open ?? 0,
-    high: quote.high ?? 0,
-    low: quote.low ?? 0,
-    previousClose: quote.previousClose ?? 0,
-    volume: quote.volume ?? 0,
+    change: quote.change ?? NaN,
+    changePercent: quote.changePercent ?? NaN,
+    open: quote.open ?? NaN,
+    high: quote.high ?? NaN,
+    low: quote.low ?? NaN,
+    previousClose: quote.previousClose ?? NaN,
+    volume: quote.volume ?? NaN,
     currency: quote.currency ?? "INR",
   };
 }

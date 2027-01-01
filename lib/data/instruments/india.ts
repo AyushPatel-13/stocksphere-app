@@ -93,7 +93,7 @@ export const BSE_SUFFIX = ".BSE";
  * concept of it and its search matches the trading symbol exactly.
  */
 export function bareIndianSymbol(symbol: string): string {
-  return symbol.replace(/\.(NS|BSE)$/i, "").trim().toUpperCase();
+  return symbol.trim().replace(/\.(NS|BSE|BO)$/i, "").toUpperCase();
 }
 
 /**
@@ -115,10 +115,14 @@ export function isIndianEquitySymbol(symbol: string): boolean {
  * "TCS.NS"; an already-suffixed symbol keeps the suffix it came with; a symbol
  * that is not a known Indian equity is returned unchanged.
  */
+export function isBseListing(symbol: string): boolean {
+  return /\.(BO|BSE)$/i.test(symbol.trim());
+}
+
 export function toCanonicalIndianSymbol(symbol: string): string {
   const upper = symbol.toUpperCase();
 
-  if (upper.endsWith(NSE_SUFFIX) || upper.endsWith(BSE_SUFFIX)) return upper;
+  if (upper.endsWith(NSE_SUFFIX) || isBseListing(upper)) return upper;
 
   return isIndianEquitySymbol(upper) ? `${upper}${NSE_SUFFIX}` : symbol;
 }

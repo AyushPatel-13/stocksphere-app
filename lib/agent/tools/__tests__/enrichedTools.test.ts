@@ -115,3 +115,13 @@ test("earnings: a named ticker is searched over 30 days by default, the market-w
   await runEarningsTool({}, load, now);
   assert.deepEqual(windows, ["2026-10-29→2026-11-28", "2026-10-29→2026-11-12"]);
 });
+
+test("financials: Indian provider attribution survives an unavailable quote and observed range identifies its actual source", async () => {
+  const f = (await getEnrichedFinancials("TCS", deps({
+    quote: async () => null,
+    range52w: async () => ({ high: 150, low: 100, source: "Price history (Upstox, observed range only)" }),
+  })))!;
+  assert.equal(f.sources.pe, "Upstox");
+  assert.equal(f.sources.week52High, "Price history (Upstox, observed range only)");
+  assert.equal(f.sources.week52Low, f.sources.week52High);
+});

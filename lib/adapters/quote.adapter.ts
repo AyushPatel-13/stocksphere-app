@@ -1,4 +1,5 @@
 import { AssetQuote } from "../types/quote";
+import { finiteNumber, positiveNumber, nonnegativeNumber, sessionChange } from "./marketNumbers";
 
 /**
  * When the market set this price, as ISO — never the time we fetched it.
@@ -23,32 +24,16 @@ export function marketTime(value: unknown): string | undefined {
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any -- raw provider JSON; each field is read and converted below
 export function fromYahoo(data: any): AssetQuote {
-  const price = Number(data.price ?? 0);
-  const previousClose = Number(data.previousClose ?? 0);
-
-  const change =
-    data.change != null
-      ? Number(data.change)
-      : price - previousClose;
-
-  const changePercent =
-    data.changePercent != null
-      ? Number(data.changePercent)
-      : previousClose
-        ? (change / previousClose) * 100
-        : 0;
-
+  const price = finiteNumber(data?.price) ?? NaN;
   return {
     symbol: data.symbol ?? "",
     price,
-    change,
-    changePercent,
-    open: Number(data.open ?? 0),
-    high: Number(data.high ?? 0),
-    low: Number(data.low ?? 0),
-    previousClose,
-    volume: Number(data.volume ?? 0),
-    currency: data.currency ?? "USD",
+    ...sessionChange(price, data.previousClose, data.change, data.changePercent),
+    open: positiveNumber(data.open),
+    high: positiveNumber(data.high),
+    low: positiveNumber(data.low),
+    volume: nonnegativeNumber(data.volume),
+    currency: data.currency,
     lastUpdated: marketTime(data.regularMarketTime),
   };
 }
@@ -73,68 +58,35 @@ export function fromAlphaVantage(
 ): AssetQuote | null {
   const quote = data?.["Global Quote"];
 
-  const rawPrice = quote?.["05. price"];
-
-  if (
-    rawPrice == null ||
-    String(rawPrice).trim() === ""
-  ) {
-    return null;
-  }
-
-  const price = Number(rawPrice);
-
-  if (!Number.isFinite(price)) {
-    return null;
-  }
-
-  const change = Number(quote?.["09. change"] ?? 0);
-
-  const changePercent = Number(
-    String(quote?.["10. change percent"] ?? "0").replace("%", "")
-  );
-
-  const previousClose =
-    price && change
-      ? price - change
-      : undefined;
-
+  const price = finiteNumber(quote?.["05. price"]);
+  if (price === undefined) return null;
+  const reportedChange = finiteNumber(quote?.["09. change"]);
+  const previousClose = positiveNumber(quote?.["08. previous close"]) ??
+    (reportedChange === undefined ? undefined : positiveNumber(price - reportedChange));
   return {
     symbol: quote?.["01. symbol"] ?? "",
     price,
-    change,
-    changePercent,
-    previousClose,
+    ...sessionChange(price, previousClose, reportedChange, quote?.["10. change percent"]),
+    open: positiveNumber(quote?.["02. open"]),
+    high: positiveNumber(quote?.["03. high"]),
+    low: positiveNumber(quote?.["04. low"]),
+    volume: nonnegativeNumber(quote?.["06. volume"]),
     lastUpdated: marketTime(quote?.["07. latest trading day"]),
   };
 }
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any -- raw provider JSON; each field is read and converted below
 export function fromTwelveData(data: any): AssetQuote {
-  const price = Number(data.close ?? 0);
-  const previousClose = Number(data.previous_close ?? 0);
-
-  const change =
-    previousClose
-      ? price - previousClose
-      : 0;
-
-  const changePercent =
-    previousClose
-      ? (change / previousClose) * 100
-      : 0;
-
+  const price = finiteNumber(data?.close) ?? NaN;
   return {
     symbol: data.symbol ?? "",
     price,
-    change,
-    changePercent,
-    open: Number(data.open ?? 0),
-    high: Number(data.high ?? 0),
-    low: Number(data.low ?? 0),
-    previousClose,
-    volume: Number(data.volume ?? 0),
-    currency: data.currency ?? "USD",
+    ...sessionChange(price, data.previous_close, data.change, data.percent_change),
+    open: positiveNumber(data.open),
+    high: positiveNumber(data.high),
+    low: positiveNumber(data.low),
+    volume: nonnegativeNumber(data.volume),
+    currency: data.currency,
     lastUpdated: marketTime(data.timestamp),
   };
 }
@@ -170,56 +122,19 @@ export function fromUpstox(
   // signal this function already documents, and every caller already handles it:
   // getIndianMarketQuote() returns null, the bulk path drops the quote, and
   // classifyUpstoxPrice() reports "failure".
-  const rawPrice = quote.last_price;
-
-  if (
-    rawPrice === undefined ||
-    rawPrice === null ||
-    String(rawPrice).trim() === ""
-  ) {
-    throw new Error(
-      `Upstox quote has no last_price for ${instrumentKey}`
-    );
-  }
-
-  const price = Number(rawPrice);
-
-  if (!Number.isFinite(price)) {
-    throw new Error(
-      `Upstox quote has an unreadable last_price for ${instrumentKey}`
-    );
-  }
-
-  const previousClose = Number(
-    quote.prev_close_price ?? 0
-  );
-
-  const change = Number(
-    quote.net_change ?? 0
-  );
-
-  const changePercent = previousClose
-    ? (change / previousClose) * 100
-    : 0;
-
+  const price = finiteNumber(quote.last_price);
+  if (price === undefined) throw new Error(`Upstox quote has no usable last_price for ${instrumentKey}`);
+  const reportedChange = finiteNumber(quote.net_change);
+  const previousClose = positiveNumber(quote.prev_close_price) ??
+    (reportedChange === undefined ? undefined : positiveNumber(price - reportedChange));
   return {
     symbol: quote.symbol ?? "",
     price,
-    change,
-    changePercent,
-    open: Number(
-      quote.ohlc?.open ?? 0
-    ),
-    high: Number(
-      quote.ohlc?.high ?? 0
-    ),
-    low: Number(
-      quote.ohlc?.low ?? 0
-    ),
-    previousClose,
-    volume: Number(
-      quote.volume ?? 0
-    ),
+    ...sessionChange(price, previousClose, reportedChange),
+    open: positiveNumber(quote.ohlc?.open),
+    high: positiveNumber(quote.ohlc?.high),
+    low: positiveNumber(quote.ohlc?.low),
+    volume: nonnegativeNumber(quote.volume),
     currency: "INR",
     lastUpdated: marketTime(quote.last_trade_time),
   };

@@ -33,6 +33,8 @@ export interface HistoricalValueRow {
 }
 
 export interface HistoricalPayload {
+  /** Actual provider, set by the service after successful routing. */
+  source?: string;
   /** Newest-first. See the note above — StockChart depends on this order. */
   values: HistoricalValueRow[];
 }

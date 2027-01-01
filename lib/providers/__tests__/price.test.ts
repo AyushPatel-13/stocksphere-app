@@ -174,16 +174,14 @@ test("RELIANCE.NS routes to Upstox and to nothing else", async () => {
   ]);
 });
 
-test("a .BSE symbol routes to Upstox too", async () => {
-  const { calls, run } = withPriceLookups({
-    quoteResponse: upstoxQuoteEnvelope(TCS_KEY),
-  });
-
-  const result = await run("TCS.BSE");
-
-  assert.equal(result?.provider, "Upstox");
-  // ".BSE" is stripped for the lookup exactly as ".NS" is.
-  assert.deepEqual(calls, ["instrument:TCS", `quote:${TCS_KEY}`]);
+test("BSE aliases query only the BSE listing, never NSE Upstox", async () => {
+  for (const symbol of ["TCS.BSE", "TCS.BO", "tcs.bse"]) {
+    const { calls, run } = withPriceLookups({ chartQuote: { price: 1234, currency: "INR" } });
+    const result = await run(symbol);
+    assert.equal(result?.symbol, symbol);
+    assert.equal(result?.data.price, 1234);
+    assert.deepEqual(calls, ["chart:TCS.BO"]);
+  }
 });
 
 test("no Indian symbol reaches Yahoo, TwelveData or any global provider", async () => {
@@ -280,7 +278,7 @@ test("a throwing Upstox client is contained, and still no global fallback", asyn
 // ---------------------------------------------------------------------------
 
 test("the returned symbol stays canonical while Upstox gets the bare one", async () => {
-  for (const symbol of ["TCS.NS", "TCS.BSE"]) {
+  for (const symbol of ["TCS.NS"]) {
     const { calls, run } = withPriceLookups({
       quoteResponse: upstoxQuoteEnvelope(TCS_KEY),
     });
@@ -427,7 +425,7 @@ test("an unknown bare symbol is NOT treated as Indian just because it has no dot
 });
 
 test("a lowercase Indian spelling is treated as Indian, and normalises for Upstox", async () => {
-  for (const symbol of ["tcs", "tcs.ns", "reliance.bse"]) {
+  for (const symbol of ["tcs", "tcs.ns"]) {
     const { calls, run } = withPriceLookups({
       quoteResponse: upstoxQuoteEnvelope(TCS_KEY),
     });

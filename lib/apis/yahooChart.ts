@@ -13,6 +13,7 @@
  */
 
 export type ChartQuote = {
+  symbol?: string;
   price: number | null;
   change: number | null;
   changePercent: number | null;
@@ -36,6 +37,22 @@ function num(value: unknown): number | null {
   return typeof value === "number" && Number.isFinite(value) ? value : null;
 }
 
+function epochMs(value: unknown): number | null {
+  const n = num(value);
+  return n !== null && n > 0 && Number.isFinite(new Date(n * 1000).getTime()) ? n * 1000 : null;
+}
+function marketTimestamp(value: unknown): string | null {
+  const ms = epochMs(value);
+  return ms === null ? null : new Date(ms).toISOString();
+}
+function previousPrice(meta: Record<string, unknown>): number | null {
+  return [num(meta.chartPreviousClose), num(meta.previousClose)].find(n => n !== null && n > 0) ?? null;
+}
+function volume(value: unknown): number | null {
+  const n = num(value);
+  return n !== null && n >= 0 ? n : null;
+}
+
 /** Pull a quote out of a chart response body; null when it holds no price. */
 export function parseChartQuote(body: unknown): ChartQuote | null {
   const result = (body as { chart?: { result?: unknown[] } })?.chart?.result?.[0] as
@@ -49,15 +66,15 @@ export function parseChartQuote(body: unknown): ChartQuote | null {
   const price = num(meta?.regularMarketPrice);
   if (!meta || price === null) return null;
 
-  const previousClose = num(meta.chartPreviousClose) ?? num(meta.previousClose);
+  const previousClose = previousPrice(meta);
   const change = previousClose !== null ? price - previousClose : null;
 
   const opens = result?.indicators?.quote?.[0]?.open ?? [];
   const open = num(opens[opens.length - 1]) ?? num(meta.regularMarketOpen);
 
-  const time = num(meta.regularMarketTime);
 
   return {
+    ...(typeof meta.symbol === "string" ? { symbol: meta.symbol } : {}),
     price,
     change,
     changePercent:
@@ -67,8 +84,8 @@ export function parseChartQuote(body: unknown): ChartQuote | null {
     low: num(meta.regularMarketDayLow),
     previousClose,
     currency: typeof meta.currency === "string" ? meta.currency : null,
-    marketTime: time !== null ? new Date(time * 1000).toISOString() : null,
-    volume: num(meta.regularMarketVolume),
+    marketTime: marketTimestamp(meta.regularMarketTime),
+    volume: volume(meta.regularMarketVolume),
   };
 }
 
@@ -131,6 +148,7 @@ export type Candle = {
 };
 
 export type ChartSeries = {
+  symbol?: string;
   name: string | null;
   currency: string | null;
   exchangeTimezone: string | null;
@@ -165,39 +183,38 @@ export function parseChartSeries(body: unknown): ChartSeries | null {
   const times = Array.isArray(result.timestamp) ? result.timestamp : [];
   const q = result.indicators?.quote?.[0] ?? {};
 
-  const candles: Candle[] = [];
+  const candlesByTime = new Map<number, Candle>();
   times.forEach((time, i) => {
-    const t = num(time);
+    const t = epochMs(time);
     const c = num(q.close?.[i]);
     if (t === null || c === null) return;
-    candles.push({
-      t: t * 1000,
-      o: num(q.open?.[i]),
-      h: num(q.high?.[i]),
-      l: num(q.low?.[i]),
-      c,
-      v: num(q.volume?.[i]),
-    });
+    const o = num(q.open?.[i]);
+    const h = num(q.high?.[i]);
+    const l = num(q.low?.[i]);
+    const validHigh = h !== null && h >= Math.max(c, o ?? c, l ?? c);
+    const validLow = l !== null && l <= Math.min(c, o ?? c, h ?? c);
+    // Keep the valid close; do not invent OHLC bounds for broken bars.
+    candlesByTime.set(t, { t, o, h: validHigh ? h : null, l: validLow ? l : null, c, v: volume(q.volume?.[i]) });
   });
 
-  const time = num(meta.regularMarketTime);
   const name =
     (typeof meta.longName === "string" && meta.longName.trim()) ||
     (typeof meta.shortName === "string" && meta.shortName.trim()) ||
     null;
 
   return {
+    ...(typeof meta.symbol === "string" ? { symbol: meta.symbol } : {}),
     name,
     currency: typeof meta.currency === "string" ? meta.currency : null,
     exchangeTimezone: typeof meta.exchangeTimezoneName === "string" ? meta.exchangeTimezoneName : null,
-    previousClose: num(meta.chartPreviousClose) ?? num(meta.previousClose),
+    previousClose: previousPrice(meta),
     fiftyTwoWeekHigh: num(meta.fiftyTwoWeekHigh),
     fiftyTwoWeekLow: num(meta.fiftyTwoWeekLow),
     regularMarketPrice: num(meta.regularMarketPrice),
-    regularMarketVolume: num(meta.regularMarketVolume),
-    marketTime: time !== null ? new Date(time * 1000).toISOString() : null,
+    regularMarketVolume: volume(meta.regularMarketVolume),
+    marketTime: marketTimestamp(meta.regularMarketTime),
     ...regularSession(meta),
-    candles,
+    candles: [...candlesByTime.values()].sort((a, b) => a.t - b.t),
   };
 }
 

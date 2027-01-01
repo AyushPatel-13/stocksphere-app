@@ -1,5 +1,5 @@
 import { fromUpstox } from "../adapters/quote.adapter";
-import { bareIndianSymbol } from "../data/instruments/india";
+import { bareIndianSymbol, isBseListing } from "../data/instruments/india";
 import type { NseListing } from "../apis/nseEquityMaster";
 import type { AssetQuote } from "../types/quote";
 
@@ -23,7 +23,7 @@ export function nseKeys(listings: NseListing[]): Map<string, string> {
 export async function loadIndianQuoteBatch(
   symbols: string[], lookup: Lookup, fetchQuotes: FetchQuotes, loadMaster?: Master
 ): Promise<AssetQuote[]> {
-  const unique = [...new Set(symbols.map(bareIndianSymbol).filter(Boolean))];
+  const unique = [...new Set(symbols.filter(symbol => !isBseListing(symbol)).map(bareIndianSymbol).filter(Boolean))];
   if (!unique.length) return [];
   const master = loadMaster ? await loadMaster().catch(() => null) : null;
   const keys = nseKeys(master ?? []);

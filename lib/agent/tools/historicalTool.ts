@@ -176,10 +176,10 @@ export const historicalTool: ToolDefinition<HistoricalToolArgs, NormalizedHistor
       }
 
       if (outcome.status === "empty") {
-        return okResult([], SOURCE);
+        return okResult([], raw?.source ?? SOURCE);
       }
 
-      return okResult(sliceByRange(outcome.points, range), SOURCE);
+      return okResult(sliceByRange(outcome.points, range), raw?.source ?? SOURCE);
     } catch {
       return failResult(SOURCE);
     }

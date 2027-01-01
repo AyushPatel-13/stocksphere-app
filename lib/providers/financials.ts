@@ -1,10 +1,10 @@
+import { isIndianListing } from "./yahooFallback";
 import { getFinancialMetrics } from "../apis/finnhubFinancials";
 import { searchUpstoxEquity } from "../apis/upstox";
 import { getUpstoxKeyRatios } from "../apis/upstoxFundamentals";
 import { normalizeUpstoxFinancials } from "../adapters/financials";
 import {
   bareIndianSymbol,
-  isIndianEquitySymbol,
 } from "../data/instruments/india";
 
 /**
@@ -62,12 +62,11 @@ export type GlobalMetricsLookup = (
 // made. The suffix test alone let a bare "TCS" leave this path and be answered
 // by Finnhub instead, whose market-cap figure for it is in a different unit
 // entirely (1.0008625 — a currency amount, not a valuation).
+export function financialsProviderFor(symbol: string): "Upstox" | "Finnhub" {
+  return isIndianListing(symbol.trim()) ? "Upstox" : "Finnhub";
+}
 function isIndianSymbol(symbol: string): boolean {
-  return (
-    symbol.endsWith(".NS") ||
-    symbol.endsWith(".BSE") ||
-    isIndianEquitySymbol(symbol)
-  );
+  return financialsProviderFor(symbol) === "Upstox";
 }
 
 // The bare NSE trading symbol Upstox's instrument search expects. Shared with

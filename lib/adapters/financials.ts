@@ -44,6 +44,7 @@ export function parseUpstoxRatioValue(
     ? trimmed.slice(0, -1).trim()
     : trimmed;
 
+  if (!numeric) return null;
   const parsed = Number(numeric);
 
   return Number.isFinite(parsed) ? parsed : null;

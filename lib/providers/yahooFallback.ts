@@ -1,5 +1,6 @@
 import { getYahooChartQuote, type ChartQuote } from "../apis/yahooChart";
 import { bareIndianSymbol, isIndianEquitySymbol } from "../data/instruments/india";
+import { sessionChange, positiveNumber, nonnegativeNumber } from "../adapters/marketNumbers";
 import type { AssetQuote } from "../types/quote";
 
 /**
@@ -17,7 +18,7 @@ export type ChartQuoteLookup = (yahooSymbol: string) => Promise<ChartQuote | nul
 export const FALLBACK_SOURCE = "Yahoo (fallback, may be delayed)";
 
 export function isIndianListing(symbol: string): boolean {
-  const upper = symbol.toUpperCase();
+  const upper = symbol.trim().toUpperCase();
   return upper.endsWith(".NS") || upper.endsWith(".BSE") || upper.endsWith(".BO") || isIndianEquitySymbol(upper);
 }
 
@@ -32,19 +33,23 @@ export function yahooTickerFor(symbol: string): string {
 /** A chart quote as an AssetQuote, or null when it carries no usable price. */
 export function chartToAssetQuote(symbol: string, chart: ChartQuote | null): AssetQuote | null {
   if (!chart || typeof chart.price !== "number" || !Number.isFinite(chart.price) || !(chart.price > 0)) return null;
+  if (isIndianListing(symbol) && chart.currency && chart.currency !== "INR") return null;
+  if (chart.symbol && chart.symbol.toUpperCase() !== yahooTickerFor(symbol)) return null;
   const quote: AssetQuote = {
     symbol: symbol.toUpperCase(),
     price: chart.price,
     currency: chart.currency ?? (isIndianListing(symbol) ? "INR" : "USD"),
     source: FALLBACK_SOURCE,
   };
-  if (chart.change !== null) quote.change = chart.change;
-  if (chart.changePercent !== null) quote.changePercent = chart.changePercent;
-  if (chart.open !== null) quote.open = chart.open;
-  if (chart.high !== null) quote.high = chart.high;
-  if (chart.low !== null) quote.low = chart.low;
-  if (chart.previousClose !== null) quote.previousClose = chart.previousClose;
-  if (chart.volume !== null && chart.volume !== undefined) quote.volume = chart.volume;
+  const optional = {
+    ...sessionChange(chart.price, chart.previousClose, chart.change, chart.changePercent),
+    open: positiveNumber(chart.open), high: positiveNumber(chart.high), low: positiveNumber(chart.low),
+    volume: nonnegativeNumber(chart.volume),
+  };
+  for (const field of Object.keys(optional) as (keyof typeof optional)[]) {
+    const value = optional[field];
+    if (value !== undefined) quote[field] = value;
+  }
   // The exchange's own time for this price — never the time we fetched it.
   if (chart.marketTime) quote.lastUpdated = chart.marketTime;
   return quote;

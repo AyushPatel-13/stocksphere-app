@@ -1,5 +1,5 @@
 import { getYahooChartQuote } from "../apis/yahooChart";
-import { FALLBACK_SOURCE, yahooFallbackQuote, type ChartQuoteLookup } from "./yahooFallback";
+import { FALLBACK_SOURCE, isIndianListing, yahooFallbackQuote, type ChartQuoteLookup } from "./yahooFallback";
 import type { AssetQuote } from "../types/quote";
 import { getYahooQuote } from "../apis/yahoo";
 import { getStockQuote as getTwelveQuote } from "../apis/twelvedata";
@@ -18,7 +18,7 @@ import { StockPrice } from "../types/price";
 
 import {
   bareIndianSymbol,
-  isIndianEquitySymbol,
+  isBseListing,
 } from "../data/instruments/india";
 
 /**
@@ -46,11 +46,7 @@ export interface PriceResult {
 // "has no dot, so assume India" rule. An unrecognised bare symbol ("ZZZZ") is
 // still not Indian and still takes the global path, exactly as before.
 function isIndianSymbol(symbol: string): boolean {
-  return (
-    symbol.endsWith(".NS") ||
-    symbol.endsWith(".BSE") ||
-    isIndianEquitySymbol(symbol)
-  );
+  return isIndianListing(symbol);
 }
 
 // The bare NSE trading symbol Upstox's instrument search expects. Shared with
@@ -169,6 +165,7 @@ export async function fetchIndianPrice(
   lookupInstrument: IndianInstrumentLookup = searchUpstoxEquity,
   lookupQuote: IndianQuoteLookup = getUpstoxQuotes
 ): Promise<PriceResult | null> {
+  if (isBseListing(symbol)) return null; // NSE exchange key cannot price a BSE listing.
   try {
     // ".NS"/".BSE" is dropped for this Upstox instrument lookup only. Upstox has
     // no suffix concept and its search is an exact match on the NSE trading
@@ -267,7 +264,7 @@ export async function fetchPrice(
   lookupGlobalTwelve: TwelvePriceLookup = getTwelveQuote,
   lookupChart: ChartQuoteLookup = getYahooChartQuote
 ): Promise<PriceResult | null> {
-  const primary = isIndianSymbol(symbol)
+  const primary = isBseListing(symbol) ? null : isIndianSymbol(symbol)
     ? await fetchIndianPrice(symbol, lookupIndianInstrument, lookupIndianQuote)
     : await fetchGlobalPrice(symbol, lookupGlobalYahoo, lookupGlobalTwelve);
   if (primary) return primary;
