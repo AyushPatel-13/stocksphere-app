@@ -8,6 +8,10 @@
  * once the database accepts them.
  */
 
+import { isBseListing, isIndianEquitySymbol } from "../data/instruments/india";
+
+export const isNseAlertSymbol = (symbol: string): boolean => !isBseListing(symbol) && (/\.NS$/i.test(symbol) || isIndianEquitySymbol(symbol));
+
 export type AlertCondition =
   | "above"
   | "below"
@@ -43,7 +47,7 @@ export const ALERT_CONDITIONS: ConditionInfo[] = [
   { id: "below", label: "Price falls below", unit: "price", assets: MARKET, smart: false, repeatable: false },
   { id: "day_up", label: "Day gain reaches", unit: "percent", assets: MARKET, smart: false, repeatable: true },
   { id: "day_down", label: "Day fall reaches", unit: "percent", assets: MARKET, smart: false, repeatable: true },
-  { id: "move_pct", label: "Moves either way from today's price by", unit: "percent", assets: MARKET, smart: true, repeatable: false },
+  { id: "move_pct", label: "Moves either way from the reference price by", unit: "percent", assets: MARKET, smart: true, repeatable: false },
   { id: "high_52w", label: "Makes a new 52-week high", unit: "none", assets: MARKET, smart: true, repeatable: true },
   { id: "low_52w", label: "Makes a new 52-week low", unit: "none", assets: MARKET, smart: true, repeatable: true },
   { id: "fo_ban", label: "Enters the NSE F&O ban list", unit: "none", assets: ["stock"], smart: true, repeatable: true },
@@ -103,13 +107,13 @@ export function evaluateAlert(rule: AlertRule, quote: AlertQuote, context: Alert
       const reference = rule.referencePrice;
       if (price === null || !usable(reference) || !usable(threshold)) return NO;
       const move = ((price - reference) / reference) * 100;
-      return { triggered: Math.abs(move) >= threshold, value: move };
+      return Number.isFinite(move) ? { triggered: Math.abs(move) >= threshold, value: move } : NO;
     }
 
     case "high_52w":
     case "low_52w": {
       const range = context.priorRange;
-      if (price === null || !range || !usable(range.high) || !usable(range.low)) return NO;
+      if (price === null || !range || !usable(range.high) || !usable(range.low) || range.low > range.high) return NO;
       return { triggered: condition === "high_52w" ? price > range.high : price < range.low, value: price };
     }
 
@@ -160,16 +164,18 @@ export function checkAlertInput(raw: {
     return { ok: false, reason: assetType === "ipo" ? "Pick an IPO condition." : condition === "fo_ban" ? "The F&O ban list covers stocks only." : "That condition is for IPOs." };
   }
 
+  if (condition === "fo_ban" && !isNseAlertSymbol(symbol)) return { ok: false, reason: "F&O ban alerts require an NSE stock symbol." };
+
   let threshold: number | null = null;
   if (info.unit !== "none") {
-    threshold = Number(raw.threshold);
+    threshold = typeof raw.threshold === "number" || (typeof raw.threshold === "string" && raw.threshold.trim()) ? Number(raw.threshold) : NaN;
     if (!Number.isFinite(threshold) || threshold <= 0) return { ok: false, reason: "Enter a positive number." };
     if (info.unit === "percent" && threshold > 100) return { ok: false, reason: "A move can't be more than 100%." };
   }
 
   // An alert that is already true would fire straight away: say so instead.
   const price = raw.currentPrice ?? null;
-  if (price !== null && price > 0) {
+  if (usable(price)) {
     if (condition === "above" && threshold! <= price) return { ok: false, reason: "That's at or below the current price. Pick a higher level." };
     if (condition === "below" && threshold! >= price) return { ok: false, reason: "That's at or above the current price. Pick a lower level." };
   }
@@ -177,7 +183,7 @@ export function checkAlertInput(raw: {
   // move_pct is measured from the price when it's set, so that price is needed.
   let referencePrice: number | null = null;
   if (condition === "move_pct") {
-    if (!(price !== null && price > 0)) return { ok: false, reason: "The current price isn't available yet, so the move can't be measured. Try again in a moment." };
+    if (!usable(price)) return { ok: false, reason: "The current price isn't available yet, so the move can't be measured. Try again in a moment." };
     referencePrice = price;
   }
 
@@ -198,7 +204,7 @@ export function describeAlert(rule: AlertRule & { symbol: string }): string {
     case "day_down":
       return `${symbol} is down ${threshold}% on the day`;
     case "move_pct":
-      return `${symbol} moves ${threshold}% from ${rule.referencePrice ?? "the price when set"}`;
+      return `${symbol} moves ${threshold}% from ${rule.referencePrice ?? "the reference price"}`;
     case "high_52w":
       return `${symbol} makes a new 52-week high`;
     case "low_52w":

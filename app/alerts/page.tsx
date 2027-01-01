@@ -31,6 +31,7 @@ import {
   type AlertAssetType,
   type AlertCondition,
 } from "@/lib/alerts/rules";
+import { alertTemplates, alertPreview, availableAlertCondition, isDuplicateAlert, observedPrice } from "@/lib/alerts/templates";
 import { canonicalStockSymbol } from "@/lib/search/canonical";
 import { isValidSymbol } from "@/lib/validation/symbol";
 import type { SearchResult } from "@/lib/search/instruments";
@@ -43,7 +44,7 @@ import type { SearchResult } from "@/lib/search/instruments";
  * notification. Email and push aren't wired yet.
  */
 
-type Picked = { assetType: AlertAssetType; symbol: string; name: string; price: number | null };
+type Picked = { assetType: AlertAssetType; symbol: string; name: string; price: number | null; observation?: NonNullable<ReturnType<typeof observedPrice>> | null };
 
 /** An IPO that can still be alerted on, from the IPO board. */
 type IpoChoice = { symbol: string; name: string; section: "open" | "upcoming" | "closed"; openDate: string };
@@ -64,12 +65,11 @@ function assetTypeOf(result: SearchResult): AlertAssetType | null {
   return result.type === "stock" || result.type === "etf" || result.type === "index" || result.type === "crypto" ? result.type : null;
 }
 
-async function currentPrice(assetType: AlertAssetType, symbol: string): Promise<number | null> {
+async function currentPrice(assetType: AlertAssetType, symbol: string): Promise<ReturnType<typeof observedPrice>> {
   try {
     const params = new URLSearchParams({ type: assetType, symbol, range: "1d" });
     const data = await (await fetch(`/api/history?${params.toString()}`)).json();
-    const last = data?.success ? data.candles?.at(-1)?.c : null;
-    return typeof last === "number" && last > 0 ? last : null;
+    return data?.success ? observedPrice(data.candles?.at(-1), data.source, Date.now()) : null;
   } catch {
     return null;
   }
@@ -85,7 +85,7 @@ function NotSetUp({ what }: { what: string }) {
   );
 }
 
-function NewAlertForm({ activeCount, onCreated }: { activeCount: number; onCreated: (alert: PriceAlert) => void }) {
+function NewAlertForm({ activeCount, existing, ready, onCreated }: { activeCount: number; existing: PriceAlert[]; ready: boolean; onCreated: (alert: PriceAlert) => void }) {
   const [picked, setPicked] = useState<Picked | null>(null);
   const [condition, setCondition] = useState<AlertCondition>("above");
   const [threshold, setThreshold] = useState("");
@@ -99,7 +99,13 @@ function NewAlertForm({ activeCount, onCreated }: { activeCount: number; onCreat
 
   const info = conditionInfo(condition);
   const unit = info.unit;
-  const offered = ALERT_CONDITIONS.filter((c) => (smart || !c.smart) && (mode === "ipo" ? c.assets.includes("ipo") : !c.assets.includes("ipo")));
+  const offered = ALERT_CONDITIONS.filter((c) =>
+    mode === "ipo" ? availableAlertCondition(c.id, "ipo", smart) :
+    picked ? availableAlertCondition(c.id, picked.assetType, smart, picked.symbol) :
+    (smart || !c.smart) && !c.assets.includes("ipo")
+  );
+  const draft = picked ? { assetType: picked.assetType, symbol: picked.symbol, condition, threshold, note, repeatMode: repeat ? "every_session" : "once", currentPrice: picked.price } : null;
+  const preview = draft ? alertPreview(draft) : null;
   // "IPO opens" makes sense only for an issue that hasn't opened yet.
   const ipoOptions = Array.isArray(ipos) ? ipos.filter((ipo) => condition !== "ipo_open" || ipo.section === "upcoming") : [];
 
@@ -118,6 +124,8 @@ function NewAlertForm({ activeCount, onCreated }: { activeCount: number; onCreat
     setPicked(null);
     setError(null);
     setCondition(next === "ipo" ? "ipo_open" : "above");
+    setThreshold("");
+    setRepeat(false);
     if (next === "ipo" && ipos === null) {
       loadIpoChoices().then((list) => setIpos(list ?? "error"));
     }
@@ -134,8 +142,8 @@ function NewAlertForm({ activeCount, onCreated }: { activeCount: number; onCreat
     let cancelled = false;
     const start = setTimeout(() => {
       setPicked({ assetType, symbol, name: symbol, price: null });
-      currentPrice(assetType, symbol).then((price) => {
-        if (!cancelled) setPicked((current) => (current && current.symbol === symbol ? { ...current, price } : current));
+      currentPrice(assetType, symbol).then((observation) => {
+        if (!cancelled) setPicked((current) => (current && current.symbol === symbol && current.assetType === assetType ? { ...current, price: observation?.price ?? null, observation } : current));
       });
     }, 0);
     return () => {
@@ -153,11 +161,17 @@ function NewAlertForm({ activeCount, onCreated }: { activeCount: number; onCreat
     const symbol = assetType === "stock" || assetType === "etf" ? canonicalStockSymbol(result.symbol, result.market) : result.symbol.toUpperCase();
     setPicked({ assetType, symbol, name: result.name, price: null });
     setError(null);
-    const price = await currentPrice(assetType, symbol);
-    setPicked((current) => (current && current.symbol === symbol ? { ...current, price } : current));
+    if (!availableAlertCondition(condition, assetType, smart, symbol)) {
+      setCondition("above");
+      setThreshold("");
+      setRepeat(false);
+    }
+    const observation = await currentPrice(assetType, symbol);
+    setPicked((current) => (current && current.symbol === symbol && current.assetType === assetType ? { ...current, price: observation?.price ?? null, observation } : current));
   }
 
   async function submit() {
+    if (saving || !ready) return;
     if (!picked) {
       setError(mode === "ipo" ? "Pick an IPO first." : "Pick a stock, index or coin first.");
       return;
@@ -177,6 +191,14 @@ function NewAlertForm({ activeCount, onCreated }: { activeCount: number; onCreat
     });
     if (!check.ok) {
       setError(check.reason);
+      return;
+    }
+    if (!availableAlertCondition(condition, picked.assetType, smart, picked.symbol)) {
+      setError("Choose a supported condition for this instrument.");
+      return;
+    }
+    if (isDuplicateAlert(check.value, existing)) {
+      setError("An identical active alert already exists. Pause or delete it first.");
       return;
     }
     setSaving(true);
@@ -258,8 +280,9 @@ function NewAlertForm({ activeCount, onCreated }: { activeCount: number; onCreat
           <div className="min-w-0 flex-1">
             <p className="truncate text-sm font-semibold">{picked.name}</p>
             <p className="text-xs text-[#888]">
-              {picked.symbol} · {picked.price === null ? "price loading or unavailable" : `now ${picked.price.toLocaleString("en-IN", { maximumFractionDigits: 2 })}`}
+              {picked.symbol} · {picked.price === null ? "reference price loading or unavailable" : `last observed ${picked.price.toLocaleString("en-IN", { maximumFractionDigits: 2 })}`}
             </p>
+            {picked.observation && <p className="text-[11px] text-[#888]">{picked.observation.source} chart · {new Date(picked.observation.at).toLocaleString("en-IN", { dateStyle: "medium", timeStyle: "short" })}</p>}
           </div>
           <button type="button" onClick={() => setPicked(null)} className="text-xs text-[#888] hover:text-white" aria-label="Clear selection">
             ✕
@@ -267,12 +290,30 @@ function NewAlertForm({ activeCount, onCreated }: { activeCount: number; onCreat
         </div>
       )}
 
+      {mode === "market" && picked && (
+        <fieldset className="mt-4 rounded-xl border border-[#26372c] bg-[#111a14] p-3">
+          <legend className="px-1 text-xs font-semibold text-[#86efac]">Quick alert templates</legend>
+          <p className="mb-2 text-xs text-[#aaa]">Editable examples. Nothing is saved until you create an alert.</p>
+          <div className="flex flex-wrap gap-2">
+            {alertTemplates(smart).map((template) => (
+              <button key={template.condition} type="button" disabled={template.condition === "move_pct" && picked.price === null}
+                className="rounded-lg border border-[#34483a] px-2.5 py-2 text-xs text-[#ddd] hover:border-[#86efac] disabled:opacity-40"
+                onClick={() => { setCondition(template.condition); setThreshold(template.threshold); setRepeat(false); setError(null); }}>
+                {template.label}
+              </button>
+            ))}
+          </div>
+        </fieldset>
+      )}
       <label className="mt-3 block">
         <span className="mb-1.5 block text-xs font-medium text-[#888]">Alert me when</span>
         <select
           value={condition}
           onChange={(e) => {
             setCondition(e.target.value as AlertCondition);
+            setRepeat(false);
+            setThreshold("");
+            setError(null);
             if (mode === "ipo") setPicked(null);
           }}
           className={inputClass}
@@ -310,18 +351,26 @@ function NewAlertForm({ activeCount, onCreated }: { activeCount: number; onCreat
         <input value={note} onChange={(e) => setNote(e.target.value)} maxLength={140} placeholder="Why this level?" className={inputClass} />
       </label>
 
+      {preview && (
+        <div className="mt-3 rounded-xl border border-[#333] bg-[#0d0d0d] p-3 text-xs" aria-live="polite">
+          <p className="font-semibold text-[#86efac]">Rule preview</p>
+          <p className="mt-1 break-words text-[#ddd]">{preview}</p>
+          {condition === "move_pct" && <p className="mt-1 text-[#999]">Reference is the observed chart price above, not a guaranteed current quote.</p>}
+        </div>
+      )}
+
       {error && (
         <p role="alert" className="mt-3 text-sm text-[#f87171]">
           {error}
         </p>
       )}
 
-      <button type="submit" disabled={saving} className={`${primaryButtonClass} mt-4 w-full`}>
+      <button type="submit" disabled={saving || !picked || !ready} className={`${primaryButtonClass} mt-4 w-full`}>
         {saving ? "Saving…" : "Create alert"}
       </button>
+      {!ready && <p className="mt-2 text-xs text-[#999]">Your saved alerts must load before creating another.</p>}
       <p className="mt-2 text-[11px] text-[#666]">
-        Checked during market hours against timestamped prices (Upstox for India, Yahoo for the rest); a price over 15 minutes old is never acted on. In-app
-        notifications only for now.
+        Checked on the scheduled server run, not tick by tick. Quotes can be delayed, and brief moves can be missed. In-app notifications only.
       </p>
       {!smart && <p className="mt-1 text-[11px] text-[#666]">52-week highs, F&amp;O ban and IPO alerts switch on after the next database update.</p>}
     </form>
@@ -485,7 +534,7 @@ export default function AlertsPage() {
         ) : (
           <div className="grid gap-6 lg:grid-cols-[340px_minmax(0,1fr)]">
             <aside className="space-y-6">
-              <NewAlertForm activeCount={activeCount} onCreated={(alert) => setAlerts([alert, ...list])} />
+              <NewAlertForm activeCount={activeCount} existing={list} ready={Array.isArray(alerts)} onCreated={(alert) => setAlerts([alert, ...list])} />
               <PreferencesCard />
             </aside>
 

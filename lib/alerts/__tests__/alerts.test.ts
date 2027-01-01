@@ -2,7 +2,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 
 import { checkAlertInput, describeAlert, evaluateAlert } from "../rules";
-import { alertLink, checkAlerts, judgeQuote, notificationBody, shouldPrice, type ActiveAlert, type AlertStore, type EventSources, type FireRequest, type NotificationRow } from "../service";
+import { alertLink, checkAlerts, judgeQuote, notificationBody, priorRange, shouldPrice, type ActiveAlert, type AlertStore, type EventSources, type FireRequest, type NotificationRow } from "../service";
 import { convertedCryptoAlertQuote, getAlertQuotes, upstoxAlertQuote, type PricedQuote } from "../quotes";
 import type { ChartSeries } from "@/lib/apis/yahooChart";
 import { POST } from "@/app/api/alerts/check/route";
@@ -312,7 +312,7 @@ test("move_pct notifications show the move from the price when the alert was set
   const alert: ActiveAlert = { id: "m1", userId: "u1", assetType: "stock", symbol: "TCS", condition: "move_pct", threshold: 5, referencePrice: 2600, ...base };
   const { store, notified } = fakeStore([alert]);
   await checkAlerts(store, async () => new Map([["stock|TCS", fresh(2460, -1)]]), NOW, 500, NO_EVENTS);
-  assert.match(notified[0].body, /That's -5\.38% from ₹2,600\.00 when you set the alert\.$/);
+  assert.match(notified[0].body, /That's -5\.38% from ₹2,600\.00 used as your reference price\.$/);
 });
 
 test("an every-session alert fires once per trading day, then again the next day", async () => {
@@ -334,7 +334,7 @@ test("an every-session alert fires once per trading day, then again the next day
 });
 
 test("F&O ban alerts fire for a list dated after the alert was set, and name the trade date", async () => {
-  const alert: ActiveAlert = { id: "b1", userId: "u1", assetType: "stock", symbol: "SAIL", condition: "fo_ban", threshold: null, ...base };
+  const alert: ActiveAlert = { id: "b1", userId: "u1", assetType: "stock", symbol: "SAIL.NS", condition: "fo_ban", threshold: null, ...base };
   const list = { tradeDate: "2026-10-27", securities: ["SAIL", "RBLBANK"], sourceUrl: "https://nsearchives.nseindia.com/content/fo/fo_secban.csv" };
   const { store, notified, fired } = fakeStore([alert]);
   const result = await checkAlerts(store, async () => new Map(), NOW, 500, { ...NO_EVENTS, foBanList: async () => list });
@@ -363,4 +363,28 @@ test("IPO alerts fire from the IPO board and link to it", async () => {
   assert.deepEqual([result.evaluated, result.triggered], [2, 1]);
   assert.equal(notified[0].link, "/ipo");
   assert.equal(notified[0].body, "Core4 Engineers IPO is open for bidding until 28 Oct 2026. Source: Upstox IPO data.");
+});
+
+test("rejects future, non-finite and invalid quotes before evaluating", () => {
+  for (const at of [NaN, Infinity, NOW + 1, -1]) {
+    assert.equal(judgeQuote(alerts[0], fresh(2460, 0, at), "IN", NOW), "stale");
+  }
+  assert.equal(judgeQuote(alerts[0], fresh(Infinity, 0), "IN", NOW), "stale");
+  assert.equal(judgeQuote({ ...alerts[0], lastCheckedAt: null }, fresh(1, 0, NOW - 30 * MIN), "OTHER", NOW), "stale");
+});
+
+test("year ranges reject duplicate sessions, invalid bounds and old bars", () => {
+  const bars = yearOfBars(2450);
+  assert.equal(priorRange(Array(250).fill(bars[0]), NOW, "IN"), null);
+  assert.equal(priorRange(bars.map(b => ({...b, high: Infinity})), NOW, "IN"), null);
+  assert.equal(priorRange(bars.map(b => ({...b, high: 1})), NOW, "IN"), null);
+  assert.equal(priorRange(bars.map(b => ({...b, t: b.t - 365 * 86_400_000})), NOW, "IN"), null);
+  assert.deepEqual(priorRange([...bars, {t: NOW - 400 * 86_400_000, high: 1e6, low: 1}], NOW, "IN"), { high: 2450, low: 1500 });
+});
+
+test("NSE-only ban alerts cannot trigger for a BSE or foreign listing", async () => {
+  const banned: ActiveAlert[] = ["TCS.BO", "TCS.BSE", "AAPL"].map((symbol, i) => ({ id: "wrong" + i, userId: "u1", assetType: "stock", symbol, condition: "fo_ban", threshold: null, ...base }));
+  const { store, notified } = fakeStore(banned);
+  await checkAlerts(store, async () => new Map(), NOW, 500, { ...NO_EVENTS, foBanList: async () => ({ tradeDate: "2026-10-27", securities: ["TCS","AAPL"], sourceUrl: "https://example.invalid" }) });
+  assert.equal(notified.length, 0);
 });
