@@ -4,9 +4,10 @@ import { mkdirSync, writeFileSync } from "node:fs";
 const dir = "security-audit";
 mkdirSync(dir, { recursive: true });
 let unavailable = false;
+let severeFindings = false;
 
-// Existing vulnerabilities must be visible but do not silently force a
-// breaking dependency upgrade. Fail if the audit itself is unavailable.
+// Preserve evidence and fail on new high/critical findings in either scope.
+// Never auto-upgrade a dependency from CI.
 for (const [label, args] of [["production", ["--omit=dev"]], ["all", []]]) {
   const result = spawnSync("npm", ["audit", "--json", ...args], {
     encoding: "utf8",
@@ -41,7 +42,8 @@ for (const [label, args] of [["production", ["--omit=dev"]], ["all", []]]) {
     }));
   }
   if (counts.high || counts.critical) {
-    console.log("::warning::" + label + " audit reports high/critical findings; review security-audit artifacts before release.");
+    severeFindings = true;
+    console.error("::error::" + label + " audit reports high/critical findings; review security-audit artifacts before release.");
   }
 }
-if (unavailable) process.exitCode = 1;
+if (unavailable || severeFindings) process.exitCode = 1;

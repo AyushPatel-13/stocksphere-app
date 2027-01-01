@@ -247,3 +247,49 @@ test("an 'open X' request is answered with a link and doesn't use the member's a
   assert.equal(calls.length, 0);
   assert.equal(ran, false);
 });
+
+test("Zod migration preserves request boundaries, trimming and history", async () => {
+  const { access, calls } = fakeAccess();
+  const history = Array.from({ length: 20 }, (_, i) => ({
+    role: i % 2 === 0 ? "user" as const : "assistant" as const,
+    content: "  " + "a".repeat(500) + "  ",
+  }));
+  const run: typeof runAgent = async (input) => {
+    assert.equal(input.message, "b".repeat(500));
+    assert.equal(input.conversationId, "c".repeat(100));
+    assert.equal(input.history?.length, 20);
+    assert.equal(input.history?.[0].content, "a".repeat(500));
+    return fakeRun(input);
+  };
+  const response = await POST(makeRequest({
+    message: "  " + "b".repeat(500) + " ",
+    conversationId: " " + "c".repeat(100) + " ",
+    history,
+  }), undefined, access, run);
+  assert.equal(response.status, 200);
+  assert.deepEqual(calls, ["user-1"]);
+});
+
+test("Zod migration rejects invalid nested requests before taking an AI slot", async () => {
+  const { access, calls } = fakeAccess();
+  const run: typeof runAgent = async () => { throw new Error("Unexpected model call"); };
+  for (const invalid of [
+    { message: " " },
+    { message: "x".repeat(501) },
+    { message: 123 },
+    { conversationId: "x".repeat(101) },
+    { history: Array.from({ length: 21 }, () => ({ role: "user", content: "x" })) },
+    { history: [{ role: "tool", content: "x" }] },
+    { history: [{ role: "assistant", content: " " }] },
+    { workflow: { type: "research", query: "x".repeat(61) } },
+    { workflow: { type: "compare", queries: ["A", "B", "C", "D"] } },
+    { workflow: { type: "compare", queries: ["A", 2] } },
+    { portfolioConsent: "true" },
+  ]) {
+    const response = await POST(makeRequest({ message: "Zod compatibility test", ...invalid }), undefined, access, run);
+    assert.equal(response.status, 400, JSON.stringify(invalid));
+    assert.equal((await response.json()).code, "INVALID_REQUEST");
+    assert.equal(response.headers.get("Cache-Control"), "private, no-store");
+  }
+  assert.equal(calls.length, 0);
+});
