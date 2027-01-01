@@ -14,7 +14,7 @@ import { randomUUID } from "node:crypto";
 function defaultNavigate(message: string, conversationId?: string) {
   return answerNavigation(message, { runTool: runAllowlistedTool }, conversationId ?? randomUUID());
 }
-import { PORTFOLIO_CONSENT_NOTICE, type AgentErrorResponse, type AgentResponse } from "@/lib/types/agent";
+import { PORTFOLIO_CONSENT_NOTICE, WATCHLIST_CONSENT_NOTICE, type AgentErrorResponse, type AgentResponse } from "@/lib/types/agent";
 
 // The agent finishes within AGENT_DEADLINE_MS (50 s); this lets the platform
 // run it that long (Vercel's default limit can be shorter).
@@ -44,6 +44,7 @@ const workflowSchema = z.discriminatedUnion("type", [
   z.object({ type: z.literal("explain_move"), query: companyQuery }),
   z.object({ type: z.literal("compare"), queries: z.array(companyQuery).min(2).max(3) }),
   z.object({ type: z.literal("portfolio") }),
+  z.object({ type: z.literal("watchlist") }),
   z.object({ type: z.literal("debate"), query: companyQuery }),
 ]);
 
@@ -53,6 +54,7 @@ const requestSchema = z.object({
   history: z.array(historyMessageSchema).max(MAX_HISTORY_MESSAGES).optional(),
   workflow: workflowSchema.optional(),
   portfolioConsent: z.boolean().optional(),
+  watchlistConsent: z.boolean().optional(),
 });
 
 /**
@@ -107,10 +109,12 @@ export async function POST(
   // A stand-alone question asked again within a couple of minutes is answered
   // from the cache (same answer, new conversation id).
   const standalone = !parsed.data.history || parsed.data.history.length === 0;
-  const chosen: Workflow | null = parsed.data.workflow ?? (standalone ? detectWorkflow(parsed.data.message) : null);
+  const detected = detectWorkflow(parsed.data.message);
+  const chosen: Workflow | null = parsed.data.workflow ?? (standalone || detected?.type === "portfolio" || detected?.type === "watchlist" ? detected : null);
+  const personal = chosen?.type === "portfolio" || chosen?.type === "watchlist" ? chosen.type : null;
   // Keep the exact question, verified member and selected workflow in the key.
   // Never cache portfolio answers or answers with conversational history.
-  const cacheInput = standalone && chosen?.type !== "portfolio"
+  const cacheInput = standalone && !personal
     ? { userId, message: parsed.data.message, workflow: chosen }
     : null;
   const cached = cacheInput ? answerCache.get(cacheInput) : null;
@@ -120,20 +124,20 @@ export async function POST(
 
   // A portfolio review sends the member's holdings to an outside AI provider.
   // Until they've agreed, nothing is read, no AI call is made and no allowance is used.
-  if (chosen?.type === "portfolio" && parsed.data.portfolioConsent !== true) {
+  if (personal && (personal === "portfolio" ? parsed.data.portfolioConsent : parsed.data.watchlistConsent) !== true) {
     const body: AgentResponse = {
-      answer: PORTFOLIO_CONSENT_NOTICE,
+      answer: personal === "portfolio" ? PORTFOLIO_CONSENT_NOTICE : WATCHLIST_CONSENT_NOTICE,
       toolCalls: [],
       sources: [],
       warnings: [],
       conversationId: parsed.data.conversationId ?? randomUUID(),
-      needsConsent: "portfolio",
+      needsConsent: personal,
     };
     return agentJson(body);
   }
 
   // A request to open a page needs no AI answer, so it doesn't use the member's allowance.
-  if (standalone && !parsed.data.workflow) {
+  if (standalone && !parsed.data.workflow && !personal) {
     const navigation = await navigate(parsed.data.message, parsed.data.conversationId);
     if (navigation) return agentJson(navigation);
   }
@@ -154,6 +158,10 @@ export async function POST(
     const fromWorkflow = chosen
       ? await workflow(chosen, parsed.data.message, { userId, accessToken: token! }, parsed.data.conversationId)
       : null;
+    if (personal) {
+      // Never fall back to generic chat with private workflow history.
+      return agentJson({ ...(fromWorkflow ?? { answer: "Your private review is unavailable. Please try again.", toolCalls: [], sources: [], warnings: [], conversationId: parsed.data.conversationId ?? randomUUID() }), personalContext: personal });
+    }
     const result = fromWorkflow ?? (await run({ message: parsed.data.message, conversationId: parsed.data.conversationId, history: parsed.data.history }));
     if (cacheInput) answerCache.set(cacheInput, result);
     return agentJson(result);

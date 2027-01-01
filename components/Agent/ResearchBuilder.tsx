@@ -27,7 +27,7 @@ export default function ResearchBuilder({ onRun, disabled }: { onRun: (question:
           {RESEARCH_MODES.map(item => <option key={item.id} value={item.id}>{item.label}</option>)}
         </select>
       </label>
-      {mode !== "portfolio" && (
+      {mode !== "portfolio" && mode !== "watchlist" && (
         <label className="block space-y-1 text-sm text-gray-200">
           <span>{mode === "compare" ? "First company" : "Company"}</span>
           <input value={first} onChange={event => setFirst(event.target.value)} maxLength={MAX_SUBJECT_LENGTH} placeholder="e.g. TCS or AAPL" className={inputClass} autoComplete="off" />
@@ -39,7 +39,8 @@ export default function ResearchBuilder({ onRun, disabled }: { onRun: (question:
           <input value={second} onChange={event => setSecond(event.target.value)} maxLength={MAX_SUBJECT_LENGTH} placeholder="e.g. INFY or MSFT" className={inputClass} autoComplete="off" />
         </label>
       )}
-      {mode === "portfolio" && <p className="text-sm text-gray-400">Your holdings are only read after you grant permission through the existing portfolio review flow.</p>}
+      {mode === "portfolio" && <p className="text-sm text-gray-400">Your holdings are only read after your permission for this review.</p>}
+      {mode === "watchlist" && <p className="text-sm text-gray-400">Get a sourced quote briefing for up to six saved listings. You will be asked for permission each time.</p>}
       <button type="submit" disabled={disabled || !question} className="min-h-11 w-full rounded-xl bg-emerald-400 px-3 py-2 text-sm font-semibold text-black hover:bg-emerald-300 disabled:cursor-not-allowed disabled:bg-gray-700 disabled:text-gray-300">Run research</button>
     </form>
   );

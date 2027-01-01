@@ -57,6 +57,12 @@ const SECTIONS: Record<Workflow["type"], Section[]> = {
     ["What would settle it", "3 measurable things to watch, with where they'd come from."],
     ["Synthesis", "2–3 balanced sentences on where the evidence is stronger and weaker. Don't pick a side, don't recommend buying or selling."],
   ],
+  watchlist: [
+    ["Coverage", "State that only the first six distinct alphabetically ordered saved listings are covered, or fewer if available. A watchlist is not a portfolio."],
+    ["Latest quotes", "Table: Listing | Price and currency | Session change | As of | Evidence. Do not invent freshness or compare different sessions."],
+    ["Research observations", "Describe observed moves only; no causal claims, rankings across different sessions or trade recommendations."],
+    ["Missing data", "Mention unavailable or omitted listings and timestamps."],
+  ],
   portfolio: [
     ["Overview", "total value, invested amount and P/L per currency, called \"calculated by StockSphere\". A paper-trading account, if present, gets its own paragraph called virtual money: cash, open positions at cost and realised P/L. Never add it to real holdings and never give it a current value."],
     ["Allocation", "a table: Holding | Weight | P/L % | Price as of."],

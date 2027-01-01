@@ -363,3 +363,33 @@ test("comparisons use only latest annual reports and preserve each reporting cur
   assert.match(evidence, /common reporting currency/);
   assert.match(String(h.seen[0].messages[0].content), /Never rank absolute monetary figures across reporting currencies/);
 });
+
+test("watchlist briefing reads only current member symbols, caps/deduplicates listing quotes, cites sources", async () => {
+  let owner = "";
+  const h = harness({
+    loadWatchlist: async ctx => { owner = ctx.userId; return ["TCS.NS","TCS","TCS.BO","AAPL","MSFT","NVDA","TSLA","INFY.NS","<invalid>"]; },
+    loadHoldings: async () => { throw new Error("must not read holdings"); },
+    loadPaper: async () => { throw new Error("must not read paper account"); },
+    reply: "Latest quotes [E1]. This is general information, not investment advice.",
+  });
+  const result = await runWorkflow({type:"watchlist"}, "Brief me on my watchlist", CTX, h.deps);
+  assert.equal(owner, "user-a");
+  assert.deepEqual(h.calls.map(call => call.args.symbol), ["AAPL","INFY.NS","MSFT","NVDA","TCS.BO","TCS.NS"]);
+  assert.ok(h.calls.every(call => call.name === "get_price"));
+  assert.equal(h.seen.length, 1);
+  assert.deepEqual(h.seen[0].tools, []);
+  assert.match(result!.answer, /Sources/);
+  assert.match(result!.answer, /outside the first 6/);
+  assert.match(result!.answer, /invalid saved symbol/);
+  assert.doesNotMatch(String(h.seen[0].messages[1].content), /user-a|token-a|<invalid>/);
+});
+
+test("empty or inaccessible watchlist never uses the model or quote providers", async () => {
+  for (const rows of [null, [], ["<invalid>"]]) {
+    const h = harness({loadWatchlist: async () => rows});
+    const result = await runWorkflow({type:"watchlist"}, "Brief me on my watchlist", CTX, h.deps);
+    assert.ok(result?.answer);
+    assert.equal(h.calls.length, 0);
+    assert.equal(h.seen.length, 0);
+  }
+});

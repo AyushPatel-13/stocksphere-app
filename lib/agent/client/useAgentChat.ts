@@ -1,23 +1,12 @@
 "use client";
 
-import { useCallback, useRef, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 
 import { supabase } from "@/lib/supabase";
-import type { AgentMessage } from "@/lib/types/agent";
-import { buildHistory, composeMessage, maxQuestionLength } from "./contract";
+import type { AgentMessage, PersonalContext } from "@/lib/types/agent";
+import { buildPublicHistory, composeMessage, maxQuestionLength } from "./contract";
 import { AgentRequestError, sendAgentMessage } from "./request";
 import type { ChatFailure, ChatMessage } from "./types";
-
-/** Remembered per browser, so the member is asked once here and can clear it with their site data. */
-export const PORTFOLIO_CONSENT_KEY = "stocksphere.ai.portfolioConsent";
-
-function hasPortfolioConsent(): boolean {
-  try {
-    return window.localStorage.getItem(PORTFOLIO_CONSENT_KEY) === "yes";
-  } catch {
-    return false;
-  }
-}
 
 let messageCounter = 0;
 
@@ -74,14 +63,33 @@ export function useAgentChat({
   // Mirrors `messages` for the async send, which must not read a stale closure.
   const transcript = useRef<ChatMessage[]>([]);
 
-  // Consent given in this panel, for when localStorage is unavailable.
-  const consented = useRef(false);
+  // Permission is tied to the account that received the notice, not the device.
+  const owner = useRef<string | null | undefined>(undefined);
+  const epoch = useRef(0);
+  const pendingConsent = useRef<{ scope: PersonalContext; userId: string } | null>(null);
+  useEffect(() => {
+    const { data: { subscription } } = supabase.auth.onAuthStateChange((_event, session) => {
+      const next = session?.user.id ?? null;
+      if (owner.current !== undefined && owner.current !== next) {
+        epoch.current += 1;
+        pendingConsent.current = null;
+        transcript.current = [];
+        conversationId.current = undefined;
+        setMessages([]);
+        setFailure(null);
+      }
+      owner.current = next;
+    });
+    return () => subscription.unsubscribe();
+  }, []);
 
   const runTurn = useCallback(
-    async (text: string) => {
+    async (text: string, consent?: { scope: PersonalContext; userId: string }) => {
       const question = text.trim();
       if (!question || inFlight.current) return;
 
+      const turnEpoch = epoch.current;
+      pendingConsent.current = null;
       inFlight.current = true;
       setIsSending(true);
       setFailure(null);
@@ -93,40 +101,50 @@ export function useAgentChat({
         role: "user",
         content: question,
         wire,
+        ...(consent ? { privateContext: consent.scope } : {}),
       };
 
       const priorTurns = transcript.current;
       transcript.current = [...priorTurns, userTurn];
       setMessages(transcript.current);
 
-      // History is every earlier turn, in wire form. The turn being sent travels
-      // in `message`, which is where the orchestrator appends it.
-      const history: AgentMessage[] = buildHistory(
-        priorTurns.map((turn) => ({
-          role: turn.role,
-          content: turn.wire ?? turn.content,
-        }))
-      );
+      // Private reviews are isolated. Only fresh public turns may be replayed.
+      const history: AgentMessage[] = consent ? [] : buildPublicHistory(priorTurns);
 
       try {
         // The server only answers signed-in members; it reads who is asking
         // from this token, never from the request body.
         const { data: auth } = await supabase.auth.getSession();
+        const userId = auth.session?.user.id ?? null;
+        if (epoch.current !== turnEpoch) return;
+        if (owner.current !== undefined && owner.current !== userId) {
+          transcript.current = [];
+          conversationId.current = undefined;
+          setMessages([]);
+          owner.current = userId;
+          return;
+        }
+        owner.current = userId;
+        if (consent && consent.userId !== userId) return;
         const response = await sendTurn(
           {
             message: wire,
-            ...(conversationId.current
+            ...(!consent && history.length > 0 && conversationId.current
               ? { conversationId: conversationId.current }
               : {}),
             ...(history.length > 0 ? { history } : {}),
-            ...(consented.current || hasPortfolioConsent() ? { portfolioConsent: true } : {}),
+            ...(consent?.scope === "portfolio" ? { portfolioConsent: true } : {}),
+            ...(consent?.scope === "watchlist" ? { watchlistConsent: true } : {}),
           },
           undefined,
           undefined,
           auth.session?.access_token ?? null
         );
 
+        if (epoch.current !== turnEpoch) return;
         conversationId.current = response.conversationId;
+        const privateContext = response.personalContext ?? response.needsConsent ?? consent?.scope;
+        if (response.needsConsent && userId) pendingConsent.current = { scope: response.needsConsent, userId };
 
         // Keep the turn, flag the ones that had nothing to give, then add the
         // answer.
@@ -141,10 +159,12 @@ export function useAgentChat({
             warnings: response.warnings,
             tools: response.toolCalls.map((call) => call.tool),
             ...(response.needsConsent ? { consent: response.needsConsent } : {}),
+            ...(privateContext ? { privateContext } : {}),
           },
         ];
         setMessages(transcript.current);
       } catch (error) {
+        if (epoch.current !== turnEpoch) return;
         const code =
           error instanceof AgentRequestError ? error.code : "INTERNAL_ERROR";
         const message =
@@ -199,27 +219,23 @@ export function useAgentChat({
       const turns = transcript.current;
       const notice = turns[turns.length - 1];
       const question = turns[turns.length - 2];
-      if (!notice?.consent || question?.role !== "user") return;
+      const permission = pendingConsent.current;
+      if (!notice?.consent || question?.role !== "user" || !permission || permission.scope !== notice.consent) return;
+      pendingConsent.current = null;
 
       if (!allow) {
         transcript.current = [
           ...turns.slice(0, -1),
-          { id: nextId("assistant"), role: "assistant", content: "No problem. Nothing was sent. You can still ask about any stock, or open the Portfolio page to see your allocation there." },
+          { id: nextId("assistant"), role: "assistant", privateContext: permission.scope, content: "No problem. Your saved data was not read or sent. You can still ask about individual stocks." },
         ];
         setMessages(transcript.current);
         return;
       }
 
-      consented.current = true;
-      try {
-        window.localStorage.setItem(PORTFOLIO_CONSENT_KEY, "yes");
-      } catch {
-        // Private mode: consent holds for this panel only.
-      }
       // Drop the question and the notice, then ask again; the question reappears once.
       transcript.current = turns.slice(0, -2);
       setMessages(transcript.current);
-      void runTurn(question.content);
+      void runTurn(question.content, permission);
     },
     [runTurn]
   );
@@ -227,6 +243,7 @@ export function useAgentChat({
   const reset = useCallback(() => {
     if (inFlight.current) return;
 
+    pendingConsent.current = null;
     transcript.current = [];
     conversationId.current = undefined;
     setMessages([]);

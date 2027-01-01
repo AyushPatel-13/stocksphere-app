@@ -18,3 +18,7 @@ test("blank, oversized and duplicate subjects do not submit requests", () => {
   assert.equal(researchPrompt("compare", "TCS", ""), null);
   assert.equal(researchPrompt("debate", "TCS\nINFY"), null);
 });
+
+test("watchlist briefing requires no typed company", () => {
+  assert.equal(researchPrompt("watchlist", ""), "Brief me on my watchlist");
+});

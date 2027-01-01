@@ -70,10 +70,21 @@ async function loadPaper(ctx: WorkflowContext): Promise<PaperPortfolio | null> {
   };
 }
 
+/** Read only the member's own symbols; list names and account data are unnecessary. */
+async function loadWatchlist(ctx: WorkflowContext) {
+  const client = getUserClient(ctx.accessToken);
+  if (!client) return null;
+  const { data, error } = await client.from("watchlist").select("symbol")
+    .eq("user_id", ctx.userId).order("symbol", { ascending: true }).limit(100);
+  if (error) return null;
+  return (data ?? []).map(row => String(row.symbol));
+}
+
 export const defaultWorkflowDeps: WorkflowDeps = {
   getChatCompletion,
   runTool: runAllowlistedTool,
   loadHoldings,
+  loadWatchlist,
   loadPaper,
   now: Date.now,
 };

@@ -14,6 +14,7 @@ import { ensureDisclaimer, renderCitations, serialiseEvidence, type Evidence } f
 import type { Workflow } from "./detect";
 import { analysePortfolio, type HoldingInput, type PriceInput } from "./portfolio";
 import { workflowSystemPrompt } from "./prompts";
+import { listingKey } from "@/lib/dashboard/personalization";
 import { evidenceDigest } from "./evidenceDigest";
 import type { PaperCurrency, PaperPosition } from "@/lib/paper/ledger";
 
@@ -42,6 +43,7 @@ export interface WorkflowDeps {
   runTool: (name: string, args: unknown) => Promise<ToolResult<unknown>>;
   /** The member's holdings, or null when they can't be read. */
   loadHoldings: (ctx: WorkflowContext) => Promise<HoldingInput[] | null>;
+  loadWatchlist?: (ctx: WorkflowContext) => Promise<string[] | null>;
   /** Their paper-trading account, or null when it can't be read. Omitted: not consulted. */
   loadPaper?: (ctx: WorkflowContext) => Promise<PaperPortfolio | null>;
   now: () => number;
@@ -359,6 +361,23 @@ async function gatherPortfolio(g: Gatherer, ctx: WorkflowContext, deps: Workflow
   return hasPaper ? "your portfolio and your paper-trading account" : "your portfolio";
 }
 
+const MAX_WATCHLIST_QUOTES = 6;
+async function gatherWatchlist(g: Gatherer, ctx: WorkflowContext, deps: WorkflowDeps) {
+  const rows = await deps.loadWatchlist?.(ctx);
+  if (!rows) return "unavailable";
+  if (!rows.length) return "empty";
+  const symbols = [...new Set(rows.map(listingKey).filter((s): s is string => s !== null))].sort();
+  const selected = symbols.slice(0, MAX_WATCHLIST_QUOTES);
+  if (!selected.length) return "unavailable";
+  const invalid = rows.filter(row => listingKey(row) === null).length;
+  if (invalid) g.missing.push(`${invalid} invalid saved symbol entries`);
+  if (rows.length === 100) g.missing.push("watchlist entries beyond the 100-row read limit, if any");
+  if (symbols.length > selected.length) g.missing.push(`${symbols.length - selected.length} distinct listings outside the first ${MAX_WATCHLIST_QUOTES} alphabetically`);
+  const quotes = await Promise.all(selected.map(symbol => g.call("get_price", { symbol })));
+  quotes.forEach((quote, i) => addPrice(g, quote, selected[i]));
+  return "your saved watchlist (limited to the first six distinct listings alphabetically)";
+}
+
 /** Puts a note before the Sources list (or at the end). */
 function withNote(answer: string, note: string): string {
   const at = answer.indexOf("\n\n**Sources**");
@@ -394,6 +413,11 @@ export async function runWorkflow(
     const outcome = await gatherPortfolio(g, ctx, deps);
     if (outcome === "unavailable") return respond("I couldn't read your holdings just now. Please try again, or open the Portfolio page to check they load.");
     if (outcome === "empty") return respond("You haven't added any holdings or made any paper trades yet. Add holdings on the Portfolio page, or place a paper trade, and I can review allocation, concentration and returns for you.");
+    subject = outcome;
+  } else if (workflow.type === "watchlist") {
+    const outcome = await gatherWatchlist(g, ctx, deps);
+    if (outcome === "unavailable") return respond("I couldn't read valid watchlist symbols. Open your Watchlist and try again.");
+    if (outcome === "empty") return respond("Your watchlist is empty. Add a stock to create a briefing.");
     subject = outcome;
   } else if (workflow.type === "research") {
     subject = await gatherResearch(g, workflow.query);
