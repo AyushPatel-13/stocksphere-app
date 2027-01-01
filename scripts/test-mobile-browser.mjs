@@ -1,0 +1,83 @@
+import assert from "node:assert/strict";
+import { createRequire } from "node:module";
+
+const require = createRequire(import.meta.url);
+const { chromium } = require(process.env.MOBILE_PLAYWRIGHT_PATH || "playwright");
+const base = process.env.MOBILE_TEST_URL || "http://127.0.0.1:3000";
+const browser = await chromium.launch({ headless: true });
+try {
+  for (const width of [320, 390, 768, 1440]) {
+    const mobile = width < 768;
+    const page = await browser.newPage({
+      viewport: { width, height: mobile ? 700 : 900 },
+      isMobile: mobile,
+      hasTouch: mobile,
+      deviceScaleFactor: 1,
+    });
+    page.setDefaultTimeout(15000);
+    try {
+      // Deterministic fixture: no actual credentials, provider requests or AI quota.
+      await page.route("https://example.invalid/**", route => route.fulfill({
+        status: 401, contentType: "application/json", body: '{"message":"signed out"}',
+      }));
+      await page.route("**/api/search?**", route => route.fulfill({
+        status: 200, contentType: "application/json",
+        body: JSON.stringify({ success: true, results: [{
+          id: "fixture:TCS", symbol: "TCS", name: "Tata Consultancy Services",
+          type: "stock", exchange: "NSE", market: "India", currency: "INR",
+          href: "/stock/TCS",
+        }] }),
+      }));
+
+      await page.goto(base + "/research", { waitUntil: "domcontentloaded" });
+      await page.getByRole("heading", { name: "StockSphere AI" }).waitFor();
+      // Wait for interactive hydration using the menu and search controls.
+      const menu = page.getByRole("button", { name: width < 1280 ? "Open menu" : "More", exact: true });
+      await menu.click();
+      await page.getByRole("navigation", { name: "All pages" }).waitFor();
+      assert.equal(await page.getByRole("navigation", { name: "All pages" }).getByRole("link", { name: /research/i }).count(), 1);
+      await page.keyboard.press("Escape");
+      await page.getByRole("navigation", { name: "All pages" }).waitFor({ state: "hidden" });
+
+      const search = page.getByRole("button", { name: "Search (Ctrl+K)" });
+      await search.click();
+      const dialog = page.getByRole("dialog", { name: "Search instruments" });
+      await dialog.waitFor();
+      const bounds = await dialog.boundingBox();
+      assert.ok(bounds && Math.abs(bounds.width - width) <= 1, "Search must span the viewport");
+      const input = dialog.getByRole("combobox");
+      await input.fill("TCS");
+      await dialog.getByRole("option", { name: /Tata Consultancy Services/ }).waitFor();
+      await page.keyboard.press("Escape");
+      await dialog.getByRole("listbox").waitFor({ state: "hidden" });
+      assert.ok(await dialog.isVisible(), "First Escape closes suggestions only");
+      await page.keyboard.press("Escape");
+      await dialog.waitFor({ state: "hidden" });
+      assert.ok(await search.evaluate(el => el === document.activeElement), "Search trigger recovers focus");
+      await search.click();
+      await dialog.getByRole("button", { name: "Close search" }).click();
+      await dialog.waitFor({ state: "hidden" });
+
+      const report = page.getByRole("combobox", { name: "Report type" });
+      await report.selectOption({ label: "Compare companies" });
+      await page.getByRole("textbox", { name: "First company" }).fill("TCS");
+      await page.getByRole("textbox", { name: "Second company" }).fill("INFY");
+      assert.ok(await page.getByRole("button", { name: "Run research" }).isDisabled(), "Signed-out research must not call an AI provider");
+      await report.selectOption({ label: "Portfolio review" });
+      await page.getByText(/holdings are only read after you grant permission/).waitFor();
+      const dimensions = await page.evaluate(() => ({
+        viewport: document.documentElement.clientWidth,
+        document: document.documentElement.scrollWidth,
+      }));
+      assert.ok(dimensions.document <= dimensions.viewport + 1, "Unexpected horizontal page overflow: " + JSON.stringify(dimensions));
+      console.log("PASS research, menu and search at " + width + "px");
+    } catch (error) {
+      await page.screenshot({ path: "mobile-failure-" + width + ".png", fullPage: true });
+      throw error;
+    } finally {
+      await page.close();
+    }
+  }
+} finally {
+  await browser.close();
+}

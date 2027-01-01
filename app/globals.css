@@ -30,7 +30,7 @@ body {
   color: #fff;
 }
 
-html { scroll-padding-top: 7.5rem; }
+html { scroll-padding-top: 8rem; }
 @media (min-width: 1280px) { html { scroll-padding-top: 4.5rem; } }
 .research-hero {
   background: radial-gradient(ellipse at 18% 0%, #10372e, transparent 68%), #080e10;

@@ -103,6 +103,7 @@ const SP_STYLES = `
 }
 .sp-tabs a {
   flex-shrink: 0;
+  min-height: 44px;
   margin-bottom: -1px;
   padding: 10px 12px;
   border-bottom: 2px solid transparent;
@@ -133,6 +134,7 @@ const SP_STYLES = `
   overflow-wrap: anywhere;
 }
 .sp-company {
+  overflow-wrap: anywhere;
   margin: 6px 0 0;
   color: #888;
   font-size: 15px;
@@ -144,7 +146,8 @@ const SP_STYLES = `
 }
 .sp-price {
   margin: 0;
-  font-size: 40px;
+  font-size: clamp(28px, 8vw, 40px);
+  overflow-wrap: anywhere;
   font-weight: 700;
   line-height: 1.1;
   letter-spacing: -0.02em;
@@ -237,7 +240,7 @@ const SP_STYLES = `
 
 .sp-news {
   display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(280px, 1fr));
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, 280px), 1fr));
   gap: 16px;
 }
 .sp-news-card {
@@ -458,7 +461,7 @@ export default async function StockPage({
         <div className="grid items-start gap-6 lg:grid-cols-[minmax(0,1fr)_360px]">
           <div className="min-w-0 lg:col-start-1 lg:row-start-1">
         <header className="sp-hero">
-          <div className="flex items-center gap-3">
+          <div className="flex min-w-0 items-center gap-3">
             <StockAvatar symbol={symbol} size={48} />
             <div>
               <h1 className="sp-symbol">{symbol}</h1>

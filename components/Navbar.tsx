@@ -57,7 +57,7 @@ export default function Navbar() {
 
   return (
     <header className="sticky top-0 z-50 border-b border-[#222] bg-[#090e10]/95 backdrop-blur-xl">
-      <div className="mx-auto flex h-16 max-w-[1600px] items-center gap-4 px-4 sm:gap-6 sm:px-5">
+      <div className="mx-auto flex h-16 max-w-[1600px] items-center gap-2 px-3 sm:gap-4 sm:px-5">
 
         {/* Logo */}
         <Link
@@ -110,10 +110,10 @@ export default function Navbar() {
           </button>
         </nav>
 
-        <div className="flex-1" />
+        <div className="min-w-0 flex-1" />
 
         {/* User */}
-        <div className="flex shrink-0 items-center gap-2 sm:gap-3">
+        <div className="flex shrink-0 items-center gap-1.5 sm:gap-3">
           <Link href="/research" aria-label="StockSphere AI research" aria-current={isActive("/research") ? "page" : undefined} className="hidden h-10 shrink-0 items-center gap-1.5 rounded-xl border border-emerald-400/25 bg-emerald-400/10 px-2.5 text-sm font-semibold text-emerald-300 hover:bg-emerald-400/20 aria-[current=page]:border-emerald-300 lg:flex sm:px-3">
             <span aria-hidden="true">✦</span><span>AI</span>
           </Link>
@@ -126,7 +126,7 @@ export default function Navbar() {
               <Link
                 href={profileHref}
                 aria-label="Your profile"
-                className="flex items-center gap-2 rounded-full focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-green-500/60 sm:gap-3"
+                className="flex min-h-11 min-w-11 items-center justify-center gap-2 rounded-full focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-green-500/60 sm:gap-3"
               >
                 {avatarUrl ? (
                   <Image unoptimized
@@ -157,7 +157,7 @@ export default function Navbar() {
           ) : (
             <Link
               href="/login"
-              className="rounded-lg bg-green-500 px-4 py-2 text-sm font-semibold text-black transition-colors hover:bg-green-400 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-green-500/60 focus-visible:ring-offset-2 focus-visible:ring-offset-black"
+              className="inline-flex min-h-11 items-center rounded-lg bg-green-500 px-3 py-2 sm:px-4 text-sm font-semibold text-black transition-colors hover:bg-green-400 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-green-500/60 focus-visible:ring-offset-2 focus-visible:ring-offset-black"
             >
               Login
             </Link>
@@ -169,7 +169,7 @@ export default function Navbar() {
             aria-expanded={menuOpen}
             aria-controls="site-menu"
             aria-label={menuOpen ? "Close menu" : "Open menu"}
-            className="flex h-10 w-10 items-center justify-center rounded-lg border border-[#2a2a2a] text-white hover:bg-[#1a1a1a] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-green-500/40 xl:hidden"
+            className="flex h-11 w-11 shrink-0 items-center justify-center rounded-lg border border-[#2a2a2a] text-white hover:bg-[#1a1a1a] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-green-500/40 xl:hidden"
           >
             <span aria-hidden="true" className="text-lg leading-none">{menuOpen ? "✕" : "☰"}</span>
           </button>
@@ -177,23 +177,23 @@ export default function Navbar() {
       </div>
 
       {!menuOpen && (
-        <nav aria-label="Shortcuts" className="flex gap-1 overflow-x-auto border-t border-white/5 px-3 py-1 xl:hidden">
+        <nav aria-label="Shortcuts" className="flex min-w-0 gap-1 overflow-x-auto overscroll-x-contain border-t border-white/5 px-3 py-1 xl:hidden">
           {navigation.filter(item => item.primary || item.href === "/research").map(item => (
             <Link key={item.href} href={item.href} prefetch={false}
               aria-current={isActive(item.href) ? "page" : undefined}
-              className="shrink-0 rounded-lg px-3 py-2.5 text-sm font-medium text-gray-300 hover:bg-white/5 aria-[current=page]:bg-emerald-400/10 aria-[current=page]:text-emerald-300">
+              className="shrink-0 rounded-lg px-3 py-3 text-sm font-medium text-gray-300 hover:bg-white/5 aria-[current=page]:bg-emerald-400/10 aria-[current=page]:text-emerald-300">
               {item.label}
             </Link>
           ))}
         </nav>
       )}
       {menuOpen && (
-        <nav id="site-menu" aria-label="All pages" className="max-h-[calc(100vh-4rem)] overflow-y-auto border-t border-[#222] bg-black px-4 pb-4 pt-3 sm:px-5">
+        <nav id="site-menu" aria-label="All pages" className="max-h-[calc(100dvh-4rem)] overflow-y-auto overscroll-contain border-t border-[#222] bg-black px-4 pb-4 pt-3 sm:px-5">
           <div className="mx-auto grid max-w-[1600px] gap-x-6 gap-y-4 sm:grid-cols-2 lg:grid-cols-4">
             {NAV_SECTIONS.map((section) => (
               <div key={section}>
                 <p className="px-3 pb-1 text-[11px] font-semibold uppercase tracking-[0.08em] text-gray-400">{section}</p>
-                <ul className="grid grid-cols-2 gap-1 sm:grid-cols-1">
+                <ul className="grid grid-cols-1 gap-1 min-[360px]:grid-cols-2 sm:grid-cols-1">
                   {navigation.filter((item) => item.section === section).map((item) => (
                     <li key={item.href}>
                       <Link
@@ -201,7 +201,7 @@ export default function Navbar() {
                         href={item.href}
                         aria-current={isActive(item.href) ? "page" : undefined}
                         onClick={() => setMenuPath(null)}
-                        className={`flex items-center gap-2 rounded-lg px-3 py-2 text-sm font-medium hover:bg-[#1a1a1a] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-green-500/40 ${
+                        className={`flex min-h-11 items-center gap-2 rounded-lg px-3 py-2 text-sm font-medium hover:bg-[#1a1a1a] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-green-500/40 ${
                           isActive(item.href) ? "bg-emerald-400/10 text-emerald-300" : "text-[#c9c9c9]"
                         }`}
                       >

@@ -186,7 +186,7 @@ function Chip({ active, onClick, children, color }: { active: boolean; onClick: 
       type="button"
       aria-pressed={active}
       onClick={onClick}
-      className={`flex items-center gap-1.5 rounded-full border px-2.5 py-1 text-xs font-medium transition-colors ${
+      className={`flex items-center gap-1.5 rounded-full border min-h-11 px-2.5 py-1 text-xs sm:min-h-8 font-medium transition-colors ${
         active ? "border-[#3a3a3a] bg-[#1c1c1c] text-white" : "border-[#262626] text-[#888] hover:text-white"
       }`}
     >
@@ -222,6 +222,8 @@ export default function PriceChart({
   const [levels, setLevels] = useState<number[]>([]);
   const [drawing, setDrawing] = useState(false);
   const [expanded, setExpanded] = useState(false);
+  const [chartWidth, setChartWidth] = useState(0);
+  const axisWidth = chartWidth > 0 && chartWidth < 400 ? 64 : 76;
   const levelKey = `${type}:${symbol.toUpperCase()}`;
 
   useEffect(() => {
@@ -340,10 +342,10 @@ export default function PriceChart({
   };
 
   return (
-    <section className="rounded-2xl border border-[#222] bg-[#0d0d0d] p-4 sm:p-5" aria-label="Price chart">
-      <div className="mb-4 flex items-center justify-between gap-3">
+    <section className="min-w-0 rounded-2xl border border-[#222] bg-[#0d0d0d] p-3 sm:p-5" aria-label="Price chart">
+      <div className="mb-4 flex flex-wrap items-center justify-between gap-2">
         <h2 className="text-base font-semibold text-gray-100">Price history</h2>
-        <button type="button" aria-pressed={expanded} onClick={() => setExpanded(value => !value)} className="rounded-lg border border-white/10 px-3 py-2 text-xs font-semibold text-gray-300 hover:bg-white/5">{expanded ? "Compact view" : "Expand chart"}</button>
+        <button type="button" aria-pressed={expanded} onClick={() => setExpanded(value => !value)} className="min-h-11 rounded-lg border border-white/10 px-3 py-2 text-xs font-semibold text-gray-300 hover:bg-white/5">{expanded ? "Compact view" : "Expand chart"}</button>
       </div>
       {/* Price for the hovered moment (or the latest) and its change over the range */}
       <div className="min-h-[60px]">
@@ -390,7 +392,7 @@ export default function PriceChart({
         {state.status === "ready" && (
           <div onMouseLeave={() => setHover(null)}>
             <div className={`${expanded ? "h-[470px] sm:h-[560px]" : "h-[320px] sm:h-[360px]"} ${drawing ? "cursor-copy" : "cursor-crosshair"}`}>
-              <ResponsiveContainer width="100%" height="100%">
+              <ResponsiveContainer width="100%" height="100%" onResize={(width) => setChartWidth(width)}>
                 <ComposedChart
                   data={rows}
                   syncId={chartId}
@@ -407,7 +409,7 @@ export default function PriceChart({
                   <XAxis dataKey={xKey} type="number" domain={xDomain} allowDataOverflow tickCount={5} ticks={timeAxis ? undefined : Array.from(new Set(Array.from({ length: Math.min(rows.length, 5) }, (_, i) => Math.round(i * (rows.length - 1) / Math.max(1, Math.min(rows.length, 5) - 1)))))}
                     axisLine={false} tickLine={false} minTickGap={30} tick={{ fill: "#a3a3a3", fontSize: 10 }}
                     tickFormatter={(value: number) => axisLabel(timeAxis ? value : rows[Math.round(value)]?.t ?? NaN, range === "1d", indian)} />
-                  <YAxis domain={yDomain} orientation="right" width={76} allowDataOverflow tickCount={5}
+                  <YAxis domain={yDomain} orientation="right" width={axisWidth} allowDataOverflow tickCount={5}
                     axisLine={false} tickLine={false} tick={{ fill: "#a3a3a3", fontSize: 10 }}
                     tickFormatter={(value: number) => fmt(value)} />
                   <Tooltip
@@ -466,7 +468,7 @@ export default function PriceChart({
             {showVolume && (
               <div className="h-[56px]">
                 <ResponsiveContainer width="100%" height="100%">
-                  <BarChart data={rows} syncId={chartId} margin={{ top: 0, right: 84, bottom: 0, left: 8 }} onMouseMove={onMove}>
+                  <BarChart data={rows} syncId={chartId} margin={{ top: 0, right: axisWidth + 8, bottom: 0, left: 8 }} onMouseMove={onMove}>
                     <XAxis dataKey={xKey} type="number" domain={xDomain} hide allowDataOverflow />
                     <YAxis hide />
                     <Tooltip content={() => null} cursor={{ fill: "#ffffff0d" }} />
@@ -483,7 +485,7 @@ export default function PriceChart({
             {showRsi && (
               <div className="mt-1 h-[72px]">
                 <ResponsiveContainer width="100%" height="100%">
-                  <LineChart data={rows} syncId={chartId} margin={{ top: 4, right: 84, bottom: 0, left: 8 }} onMouseMove={onMove}>
+                  <LineChart data={rows} syncId={chartId} margin={{ top: 4, right: axisWidth + 8, bottom: 0, left: 8 }} onMouseMove={onMove}>
                     <XAxis dataKey={xKey} type="number" domain={xDomain} hide allowDataOverflow />
                     <YAxis hide domain={[0, 100]} />
                     <ReferenceLine y={70} stroke={`${DOWN}66`} strokeDasharray="3 3" />
@@ -500,14 +502,14 @@ export default function PriceChart({
       </div>
 
       {/* Ranges, and the candlestick toggle at the end */}
-      <div className="mt-3 flex items-center gap-1.5 overflow-x-auto border-t border-[#1d1d1d] pt-3 [scrollbar-width:none]" role="group" aria-label="Range">
+      <div className="mt-3 flex flex-wrap items-center gap-1.5 border-t border-[#1d1d1d] pt-3" role="group" aria-label="Range">
         {RANGES.map((r) => (
           <button
             key={r.id}
             type="button"
             aria-pressed={range === r.id}
             onClick={() => selectRange(r.id)}
-            className={`shrink-0 rounded-full border px-3.5 py-1.5 text-xs font-semibold transition-colors ${
+            className={`min-h-11 shrink-0 rounded-full border px-3 py-1.5 sm:min-h-9 sm:px-3.5 text-xs font-semibold transition-colors ${
               range === r.id ? "border-emerald-400/40 bg-emerald-400/10 text-emerald-300" : "border-[#262626] text-[#999] hover:text-white"
             }`}
           >
@@ -520,7 +522,7 @@ export default function PriceChart({
           aria-label={mode === "candles" ? "Show line chart" : "Show candlesticks"}
           title={mode === "candles" ? "Line chart" : "Candlesticks"}
           onClick={() => setMode(mode === "candles" ? "line" : "candles")}
-          className={`ml-auto flex h-8 w-9 shrink-0 items-center justify-center rounded-full border transition-colors ${
+          className={`flex h-11 w-11 shrink-0 sm:ml-auto sm:h-9 sm:w-10 items-center justify-center rounded-full border transition-colors ${
             mode === "candles" ? "border-[#3a3a3a] bg-[#1f1f1f]" : "border-[#262626] hover:bg-[#161616]"
           }`}
         >
@@ -558,7 +560,7 @@ export default function PriceChart({
           {levels.map((level) => (
             <span key={level} className="flex items-center gap-1 rounded-full border border-[#eab308]/40 px-2 py-0.5 tabular-nums text-[#facc15]">
               {fmt(level)}
-              <button type="button" onClick={() => updateLevels(levels.filter((l) => l !== level))} aria-label={`Remove level ${fmt(level)}`} className="text-[#888] hover:text-white">
+              <button type="button" onClick={() => updateLevels(levels.filter((l) => l !== level))} aria-label={`Remove level ${fmt(level)}`} className="min-h-11 min-w-8 text-[#888] hover:text-white sm:min-h-8">
                 ✕
               </button>
             </span>

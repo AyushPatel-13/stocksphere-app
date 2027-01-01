@@ -102,7 +102,7 @@ function IndexTicker() {
         href="/indices"
         aria-label="All indices"
         title="All indices"
-        className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full border border-[#2a2a2a] text-[#aaa] transition-colors hover:border-[#3a3a3a] hover:text-white"
+        className="flex h-11 w-11 shrink-0 items-center justify-center rounded-full border border-[#2a2a2a] text-[#aaa] transition-colors hover:border-[#3a3a3a] hover:text-white"
       >
         🌐
       </Link>
@@ -115,7 +115,7 @@ export default function MarketsNav() {
 
   return (
     <div className="mb-8">
-      <nav aria-label="Markets" className="flex gap-1 border-b border-[#1f1f1f]">
+      <nav aria-label="Markets" className="flex min-w-0 gap-1 overflow-x-auto overscroll-x-contain border-b border-[#1f1f1f]">
         {TABS.map((tab) => {
           const active = pathname === tab.href || pathname.startsWith(`${tab.href}/`);
           return (
@@ -123,7 +123,7 @@ export default function MarketsNav() {
               key={tab.href}
               href={tab.href}
               aria-current={active ? "page" : undefined}
-              className={`relative px-4 py-3 text-[15px] font-medium transition-colors ${
+              className={`relative shrink-0 whitespace-nowrap px-3 py-3 text-sm sm:px-4 sm:text-[15px] font-medium transition-colors ${
                 active ? "text-white" : "text-[#888] hover:text-white"
               }`}
             >
