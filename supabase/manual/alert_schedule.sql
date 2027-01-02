@@ -1,5 +1,7 @@
 -- StockSphere · Run the alert check every 5 minutes from Supabase (Stage C)
 --
+-- PHASE 22B HOLD: DO NOT APPLY. The preview-only shadow monitor must first
+-- pass staging validation, and a separate delivery rollout must be approved.
 -- NOT APPLIED, and deliberately not in supabase/migrations: it turns on two
 -- extensions and calls production, so it runs only by hand, with approval.
 --
