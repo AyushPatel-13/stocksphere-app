@@ -5,6 +5,7 @@ import { useState } from "react";
 import { PageShell, PageHeader, Panel } from "@/components/ui/Page";
 import { evaluateCompany, METRICS, PRESETS, type DiscoveryResult, type Preset } from "@/lib/agent/discovery/engine";
 import DiscoveryResearch from "./DiscoveryResearch";
+import DiscoveryStudio from "./DiscoveryStudio";
 import { DEMO_COMPANIES, SNAPSHOT } from "@/lib/agent/discovery/fixtures";
 
 const labels = {
@@ -75,6 +76,7 @@ export default function DiscoveryLab({ allowModel = false }: { allowModel?: bool
         </details>
       </Panel>
       <DiscoveryResearch preset={preset} allowModel={allowModel} />
+      <DiscoveryStudio />
       <p aria-live="polite" className="mb-3 text-sm text-gray-400">Showing {shown.length} of {results.length} fictional examples</p>
       <div className="grid gap-4 lg:grid-cols-2">
         {shown.map(result => (
