@@ -1,4 +1,5 @@
 import type { Evidence } from "./citations";
+import { financialQualityLines } from "./qualityEvidence";
 
 /** Deterministic, limited fallback: no inferred figures or generated advice. */
 const labels: Record<string, string> = {
@@ -47,7 +48,7 @@ function figures(data: unknown): string[] {
   const row = record(data);
   if (!row) return [];
   if (typeof row.reportingCurrency === "string") {
-    return [fields(row) + " · Amounts in unscaled reported currency units", ...(["annual", "quarterly"] as const).flatMap(kind => {
+    return [fields(row) + " · Amounts in unscaled reported currency units", ...financialQualityLines(row.financialQuality), ...(["annual", "quarterly"] as const).flatMap(kind => {
       const period = record(row[kind]);
       if (!period) return [];
       const growth = fields(period.yearOverYear);

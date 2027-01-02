@@ -2,6 +2,7 @@ import { z } from "zod";
 import { getYahooStatements } from "@/lib/apis/yahooStatements";
 import { resolveAsset } from "@/lib/services/history";
 import { failResult, okResult, type ToolDefinition } from "../types";
+import { financialQualityPreviewEnabled } from "./financialQuality";
 import { summariseStatements } from "./statementSummary";
 
 const SOURCE = "Yahoo Finance reported financial statements (growth and margin calculated by StockSphere)";
@@ -17,7 +18,7 @@ export const statementsTool: ToolDefinition<Args, Summary> = {
   async execute({ symbol }) {
     try {
       const yahoo = resolveAsset("stock", symbol)?.yahoo;
-      const data = yahoo ? summariseStatements(await getYahooStatements(yahoo)) : null;
+      const data = yahoo ? summariseStatements(await getYahooStatements(yahoo), financialQualityPreviewEnabled() ? Date.now() : undefined) : null;
       return data ? okResult(data, SOURCE) : failResult(SOURCE);
     } catch {
       return failResult(SOURCE);
