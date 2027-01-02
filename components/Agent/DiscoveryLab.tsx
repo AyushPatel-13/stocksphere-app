@@ -4,6 +4,7 @@ import Link from "next/link";
 import { useState } from "react";
 import { PageShell, PageHeader, Panel } from "@/components/ui/Page";
 import { evaluateCompany, METRICS, PRESETS, type DiscoveryResult, type Preset } from "@/lib/agent/discovery/engine";
+import DiscoveryResearch from "./DiscoveryResearch";
 import { DEMO_COMPANIES, SNAPSHOT } from "@/lib/agent/discovery/fixtures";
 
 const labels = {
@@ -21,7 +22,7 @@ const colors = {
 type Filter = "all" | DiscoveryResult["status"];
 const statuses = Object.keys(labels) as DiscoveryResult["status"][];
 
-export default function DiscoveryLab() {
+export default function DiscoveryLab({ allowModel = false }: { allowModel?: boolean }) {
   const [preset, setPreset] = useState<Preset>("baseline");
   const [filter, setFilter] = useState<Filter>("all");
   const results = DEMO_COMPANIES.map(company => evaluateCompany(company, SNAPSHOT, preset));
@@ -73,6 +74,7 @@ export default function DiscoveryLab() {
           <p className="mt-3">Only filings available by the snapshot are considered. Missing inputs stay unknown and excluded industries use a separate methodology.</p>
         </details>
       </Panel>
+      <DiscoveryResearch preset={preset} allowModel={allowModel} />
       <p aria-live="polite" className="mb-3 text-sm text-gray-400">Showing {shown.length} of {results.length} fictional examples</p>
       <div className="grid gap-4 lg:grid-cols-2">
         {shown.map(result => (

@@ -96,6 +96,16 @@ try {
         await page.getByRole("link", { name: /Multibagger Discovery/ }).click();
         await page.getByRole("heading", { name: "Multibagger Discovery" }).waitFor();
         await page.getByText("Showing 6 of 6 fictional examples").waitFor();
+        await page.getByRole("heading", { name: "Evidence research desk" }).waitFor();
+        await page.getByRole("combobox", { name: "Research company" }).selectOption("demo-c");
+        await page.getByRole("heading", { name: "Bear case · Risk indicators" }).waitFor();
+        await page.getByText("Cash generation and balance-sheet pressure", { exact: true }).waitFor();
+        await page.getByRole("combobox", { name: "Research lens" }).selectOption("earnings");
+        await page.getByRole("combobox", { name: "Compare with" }).selectOption("demo-e");
+        await page.getByText("Choose two different in-scope fictional companies.").waitFor();
+        await page.getByRole("combobox", { name: "Compare with" }).selectOption("demo-b");
+        await page.getByText("A: Example C — Cash pressure", { exact: true }).waitFor();
+        assert.equal(await page.getByRole("button", { name: "AI prioritize evidence" }).count(), 0);
         await page.getByRole("button", { name: "Cash-focused" }).click();
         await page.getByRole("combobox", { name: "Filter results" }).selectOption("meets");
         await page.getByRole("heading", { name: /Example F/ }).waitFor();

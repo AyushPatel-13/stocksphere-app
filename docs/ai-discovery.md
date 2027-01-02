@@ -45,3 +45,32 @@ dates, missing periods, valuation integrity, financial exclusion, unsupported
 sources, and production hard deny. Responsive browser CI exercises preset
 selection and filtering at 320, 390, 768 and 1440 pixels. Existing shared quota,
 telemetry, scheduler and external/unlicensed-data gates are unchanged.
+
+## Phase 23D — Evidence research desk
+
+The same synthetic preview route now includes an evidence-led bull case, bear case,
+missing-data notices, source-level cutoffs, deterministic cross-metric findings
+and side-by-side comparisons. The four research lenses change ordering only;
+evidence coverage is not a confidence score. Cross-metric rules require known
+inputs and describe threshold outcomes, not unproven causal explanations or
+future performance. Comparisons suppress relative indicators across mismatched
+periods or missing inputs and do not rank companies.
+
+The optional model integration is **disabled by default** via
+`AI_DISCOVERY_MODEL_PREVIEW` (preview only, hard-denied on production).
+The POST endpoint rejects disabled requests before auth, validates a narrow
+fixture ID/preset/lens schema and bounded body, then reuses existing authenticated
+AI rate limits. Only repository-owned fictional evidence is sent to the existing
+provider chain, without tools, free text, user identifiers or account data.
+The model may return only a full permutation of the report's evidence IDs.
+Extra fields, missing/duplicate/foreign IDs, invalid JSON, tool calls and
+provider errors trigger deterministic fallback. The UI renders original
+verified evidence, never model prose or numeric claims. This is evidence
+prioritization, not independently validated financial prediction.
+No flags are changed by this PR. No real model/provider request is required
+to run the synthetic or mocked tests.
+
+Before enabling the optional model flag, validate authenticated staging
+requests, actual provider output and budget/latency; retain production denial
+until explicit review. Before real-data use, complete the rights and
+point-in-time validation checklist above.
