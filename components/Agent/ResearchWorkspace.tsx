@@ -8,7 +8,7 @@ import AgentInput from "./AgentInput";
 import AgentMessages from "./AgentMessages";
 import ResearchBuilder from "./ResearchBuilder";
 
-export default function ResearchWorkspace() {
+export default function ResearchWorkspace({ showDiscoveryDemo = false }: { showDiscoveryDemo?: boolean }) {
   const chat = useAgentChat({ symbol: null });
   const signedIn = useSignedIn();
   const conversation = useRef<HTMLElement>(null);
@@ -46,6 +46,14 @@ export default function ResearchWorkspace() {
           <AgentInput symbol={null} onSend={chat.send} busy={chat.isSending} disabled={!signedIn} maxLength={chat.inputLimit} />
         </section>
         <aside className="space-y-4 lg:col-start-2 lg:row-start-2">
+          {showDiscoveryDemo && (
+            <Link href="/research/discovery" prefetch={false} className="block rounded-2xl border border-emerald-400/25 bg-emerald-400/5 p-5 hover:border-emerald-400/60">
+              <p className="text-xs font-semibold text-emerald-300">Synthetic research lab</p>
+              <h2 className="mt-2 font-semibold text-white">Multibagger Discovery</h2>
+              <p className="mt-2 text-sm text-gray-300">Explore growth, cash flow and valuation criteria with fictional companies.</p>
+              <p className="mt-4 text-sm font-medium text-emerald-300">Open lab →</p>
+            </Link>
+          )}
           <section className="rounded-2xl border border-white/10 bg-[#101416] p-5 text-sm leading-relaxed text-gray-400">
             <h2 className="mb-2 font-semibold text-white">Know the limits</h2>
             <p>Quotes may be delayed. Check sources, timestamps and missing-data notices. AI can make mistakes; research is not investment advice.</p>
