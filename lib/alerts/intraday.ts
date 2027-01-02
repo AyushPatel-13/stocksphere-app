@@ -1,6 +1,6 @@
 import { marketSession } from "../markets/session";
 import { resolveAsset } from "../services/history";
-import { instrumentKey, marketOf, type AlertInstrument, type AlertMarket } from "./quotes";
+import { instrumentKey, marketOf, type AlertInstrument, type AlertMarket, type PricedQuote } from "./quotes";
 import { checkAlertInput, evaluateAlert, type AlertInput } from "./rules";
 import { dayKey, STALE_MS, type QuoteSource } from "./service";
 
@@ -67,7 +67,10 @@ export type IntradayReport = {
 /** Bounded shadow evaluation. No store, writes, AI, or notification delivery.
  * The caller owns the samples; a 52-week range or event rule stays daily.
  */
-export async function runIntradayShadow(fixtures: IntradayFixture[], quotes: QuoteSource, clock = Date.now): Promise<IntradayReport> {
+export type IntradayEvaluation = { rule: IntradayFixture; quote: PricedQuote; market: AlertMarket; triggered: boolean; value: number | null };
+
+export async function evaluateIntraday(fixtures: IntradayFixture[], quotes: QuoteSource, clock = Date.now): Promise<{ report: IntradayReport; evidence: IntradayEvaluation[] }> {
+  const evidence: IntradayEvaluation[] = [];
   if (fixtures.length > INTRADAY_MAX_RULES) throw new Error("Too many intraday fixtures");
   const start = clock();
   const report: IntradayReport = { rules: fixtures.length, instruments: 0, eligible: 0, closed: 0, deferredDaily: 0, deferredBudget: 0, unpriced: 0, stale: 0, unchanged: 0, alreadyFired: 0, evaluated: 0, wouldTrigger: 0, providerFailed: false };
@@ -92,14 +95,14 @@ export async function runIntradayShadow(fixtures: IntradayFixture[], quotes: Quo
   }
 
   report.instruments = instruments.size;
-  if (!candidates.length) return report;
+  if (!candidates.length) return { report, evidence };
   let priced: Awaited<ReturnType<QuoteSource>>;
   try {
     priced = await quotes([...instruments.values()]);
   } catch {
     report.providerFailed = true;
     report.unpriced += candidates.length;
-    return report;
+    return { report, evidence };
   }
   // Freshness is measured after the network request, not before it.
   const now = clock();
@@ -118,7 +121,13 @@ export async function runIntradayShadow(fixtures: IntradayFixture[], quotes: Quo
       report.unpriced++; continue;
     }
     report.evaluated++;
-    if (evaluateAlert(rule, quote).triggered) report.wouldTrigger++;
+    const outcome = evaluateAlert(rule, quote);
+    if (outcome.triggered) report.wouldTrigger++;
+    evidence.push({ rule, quote, market, ...outcome });
   }
-  return report;
+  return { report, evidence };
+}
+
+export async function runIntradayShadow(fixtures: IntradayFixture[], quotes: QuoteSource, clock = Date.now): Promise<IntradayReport> {
+  return (await evaluateIntraday(fixtures, quotes, clock)).report;
 }

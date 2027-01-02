@@ -4,6 +4,7 @@ import Link from "next/link";
 import { useEffect, useState } from "react";
 
 import AuthGuard from "@/components/AuthGuard";
+import AlertExplanation from "@/components/Alerts/AlertExplanation";
 import { StockAvatar } from "@/components/Markets/StockBits";
 import SearchBox from "@/components/Search/SearchBox";
 import { PageHeader, PageShell, inputClass, primaryButtonClass, secondaryButtonClass } from "@/components/ui/Page";
@@ -467,6 +468,7 @@ function timeAgo(iso: string, now: number): string {
 }
 
 export default function AlertsPage() {
+  const [explainedId, setExplainedId] = useState<string | null>(null);
   const [alerts, setAlerts] = useState<PriceAlert[] | "not-set-up" | "error" | null>(null);
   const [notes, setNotes] = useState<{ items: AppNotification[]; at: number } | "not-set-up" | "error" | null>(null);
 
@@ -576,6 +578,9 @@ export default function AlertsPage() {
                         >
                           {alert.status === "active" ? "Active" : alert.status === "triggered" ? "Triggered" : "Paused"}
                         </span>
+                        {(alert.status === "triggered" || alert.lastFiredAt) && (
+                          <button type="button" aria-expanded={explainedId === alert.id} onClick={() => setExplainedId(explainedId === alert.id ? null : alert.id)} className="rounded-lg border border-emerald-400/25 px-2.5 py-1 text-xs text-emerald-300 hover:bg-emerald-400/10">Explain firing</button>
+                        )}
                         {alert.status !== "triggered" && (
                           <button type="button" onClick={() => toggle(alert)} className="rounded-lg px-2.5 py-1 text-xs text-[#ccc] hover:bg-[#1a1a1a]">
                             {alert.status === "active" ? "Pause" : "Resume"}
@@ -592,6 +597,9 @@ export default function AlertsPage() {
                       </li>
                     ))}
                   </ul>
+                )}
+                {explainedId && list.find(a => a.id === explainedId) && (
+                  <AlertExplanation key={explainedId} alert={list.find(a => a.id === explainedId)!} onClose={() => setExplainedId(null)} />
                 )}
               </section>
 
