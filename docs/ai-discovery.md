@@ -74,3 +74,49 @@ Before enabling the optional model flag, validate authenticated staging
 requests, actual provider output and budget/latency; retain production denial
 until explicit review. Before real-data use, complete the rights and
 point-in-time validation checklist above.
+
+## Phases 23E–23J — synthetic research studio
+
+All six exercises live inside the same preview/local-only discovery page; no
+new API route, data adapter, database migration, user-data access, environment
+flag, external model call or scheduler is introduced. The model preview flag
+remains off and the production hard-deny is unchanged.
+
+- **23E scenario sensitivity:** one-period revenue shock, percentage-point
+  margin shifts, and separately displayed incremental interest sensitivity.
+  Source cutoffs are validated by the existing discovery engine. No probability,
+  price, or forecast; rate shock assumes all reported debt reprices. Missing
+  cash/debt values are not zero; the interest effect is not subtracted twice.
+- **23F synthetic backtest:** a fixed fictional universe and dated total-return
+  index observations. Rebalance at each observation using strictly earlier
+  published signals; unknown signals mean no selection. Equal-weight,
+  zero-interest cash, cost on absolute traded weight of pre-fee wealth,
+  weights drift between rebalances, equal-weight comparison charged the same
+  fee. No terminal liquidation, intraperiod path, real corporate-action data,
+  delisted securities, or survivorship-free historical dataset. Drawdowns are
+  sampled; synthetic returns cannot validate a strategy. Fee calculation is
+  an illustrative approximation on pre-fee wealth.
+- **23G document evidence:** hand-curated passages from repository-owned
+  fictional annual reports and earnings calls. Only exact unique substrings
+  from eligible dated documents are displayed; citations include document ID,
+  publication date and character range. Duplicate IDs, future documents and
+  fabricated excerpts are excluded. No arbitrary upload parser, retrieval
+  provider, or generated claim. Management guidance is not a verified outcome.
+- **23H sector intelligence:** same-sector, reporting-currency and comparable
+  fiscal/growth/valuation dates; excludes the subject. At least two eligible
+  values for each peer median; denominator/coverage visible. Small synthetic
+  universe cannot represent actual industry conditions.
+- **23I portfolio intelligence:** adjustable fictional weights that sum to
+  100%, concentration (sum of squared weight fractions), sector exposures,
+  and conditional weighted sector shocks. All weights must be valid; missing
+  shock coverage prevents a total. No access to actual accounts, consent data,
+  personalized advice, trades or optimization.
+- **23J accuracy:** ten published expected-result cases, including no
+  look-ahead, missing peers and adversarial evidence output, plus isolated
+  automated unit tests. These are deterministic regression cases, not
+  out-of-sample performance or empirical LLM factual-accuracy evaluations.
+  Actual model output, latency/cost, authorized document ingestion and a
+  real point-in-time dataset remain future staging requirements.
+
+The mobile workflow tests switching all six studio modules; the preexisting
+model endpoint, auth and quota behavior are not modified.
