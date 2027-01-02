@@ -17,7 +17,7 @@ const labels: Record<string, string> = {
   operatingIncome: "Operating income", netIncome: "Net income", totalDebt: "Total debt", cash: "Cash",
   operatingCashFlow: "Operating cash flow", freeCashFlow: "Free cash flow", netMarginPct: "Net margin (%)",
   previousFiscalEnd: "Previous fiscal end", revenueGrowthPct: "Revenue growth (%)", netIncomeGrowthPct: "Net income growth (%)",
-  asOf: "As of", headline: "Headline", publishedAt: "Published",
+  quoteTimeStatus: "Quote timestamp status", asOf: "As of", headline: "Headline", publishedAt: "Published",
 };
 
 function plain(value: string): string {

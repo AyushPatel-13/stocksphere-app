@@ -123,9 +123,10 @@ export function renderCitations(answer: string, evidence: Evidence[]): CitationR
 
   if (order.length > 0) {
     const lines = order.map((e, i) => {
-      const when = formatTime(e.asOf) ?? formatTime(e.fetchedAt);
+      const observed = formatTime(e.asOf);
+      const when = observed ?? formatTime(e.fetchedAt);
       const label = e.url ? `[${e.title}](${e.url})` : e.title;
-      return `${i + 1}. ${label} — ${e.source}${when ? `, ${e.asOf ? "as of" : "fetched"} ${when}` : ""}`;
+      return `${i + 1}. ${label} — ${e.source}${when ? `, ${observed ? "as of" : "fetched"} ${when}` : ""}`;
     });
     text += `\n\n**Sources**\n${lines.join("\n")}`;
   }
