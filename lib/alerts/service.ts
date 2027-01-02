@@ -5,7 +5,7 @@ import { getHistory, resolveAsset, type ResolvedAsset } from "../services/histor
 import { getIpoBoard } from "../services/ipo";
 import { getAdminClient } from "../supabase/server";
 import { getAlertQuotes, instrumentKey, marketOf, type AlertInstrument, type AlertMarket, type PricedQuote } from "./quotes";
-import { conditionInfo, describeAlert, evaluateAlert, type AlertAssetType, type AlertCondition, type AlertContext, type RepeatMode } from "./rules";
+import { conditionInfo, describeAlert, evaluateAlert, isNseAlertSymbol, type AlertAssetType, type AlertCondition, type AlertContext, type RepeatMode } from "./rules";
 
 /**
  * The alert checker. Run on a schedule (POST /api/alerts/check): loads active
@@ -121,8 +121,9 @@ export function shouldPrice(market: AlertMarket, lastCheckedAt: number | null, n
 
 /** Whether a price may be acted on for this alert. */
 export function judgeQuote(alert: ActiveAlert, quote: PricedQuote, market: AlertMarket, now: number): "evaluate" | "no_new_data" | "stale" {
+  if (!Number.isFinite(quote.quoteTime) || quote.quoteTime <= 0 || quote.quoteTime > now || !Number.isFinite(quote.price) || quote.price <= 0) return "stale";
   if (quote.quoteTime <= Math.max(alert.createdAt, alert.lastCheckedAt ?? 0)) return "no_new_data";
-  const live = market === "CRYPTO" || ((market === "IN" || market === "US") && isScheduledOpen(market, now));
+  const live = market === "OTHER" || market === "CRYPTO" || ((market === "IN" || market === "US") && isScheduledOpen(market, now));
   if (live && now - quote.quoteTime > STALE_MS) return "stale";
   return "evaluate";
 }
@@ -158,7 +159,7 @@ const formatDate = (iso: string) =>
 
 /** "TCS is at ₹2,612.40 (+1.20% on the day) as of 24 Oct, 14:05 IST · Upstox." */
 export function notificationBody(symbol: string, quote: PricedQuote, market: AlertMarket, unit: ResolvedAsset["unit"] | null, detail = ""): string {
-  const move = quote.changePercent !== null ? ` (${quote.changePercent >= 0 ? "+" : ""}${quote.changePercent.toFixed(2)}% on the day)` : "";
+  const move = quote.changePercent !== null && Number.isFinite(quote.changePercent) ? ` (${quote.changePercent >= 0 ? "+" : ""}${quote.changePercent.toFixed(2)}% on the day)` : "";
   return `${symbol} is at ${formatPrice(quote.price, quote.currency, unit)}${move} as of ${formatQuoteTime(quote.quoteTime, market)} · ${quote.source}.${detail}`;
 }
 
@@ -169,7 +170,16 @@ export function notificationBody(symbol: string, quote: PricedQuote, market: Ale
 export function priorRange(bars: { t: number; high: number; low: number }[] | null, quoteTime: number, market: AlertMarket): { high: number; low: number } | null {
   if (!bars) return null;
   const today = dayKey(quoteTime, market);
-  const earlier = bars.filter((b) => dayKey(b.t, market) < today && b.high > 0 && b.low > 0);
+  const cutoff = dayKey(quoteTime - 364 * 86_400_000, market);
+  const byDay = new Map<string, { high: number; low: number }>();
+  for (const b of bars) {
+    if (!Number.isFinite(b.t) || b.t <= 0 || b.t >= quoteTime || !Number.isFinite(b.high) || !Number.isFinite(b.low) || b.low <= 0 || b.high < b.low) continue;
+    const day = dayKey(b.t, market);
+    if (day < cutoff || day >= today) continue;
+    const existing = byDay.get(day);
+    byDay.set(day, existing ? { high: Math.max(existing.high, b.high), low: Math.min(existing.low, b.low) } : { high: b.high, low: b.low });
+  }
+  const earlier = Array.from(byDay.values());
   if (earlier.length < 200) return null; // ~a trading year; a short history isn't a 52-week range
   return { high: Math.max(...earlier.map((b) => b.high)), low: Math.min(...earlier.map((b) => b.low)) };
 }
@@ -251,7 +261,7 @@ export async function checkAlerts(
 
     const detail =
       alert.condition === "move_pct" && alert.referencePrice
-        ? ` That's ${outcome.value! >= 0 ? "+" : ""}${outcome.value!.toFixed(2)}% from ${formatPrice(alert.referencePrice, quote.currency, asset.unit)} when you set the alert.`
+        ? ` That's ${outcome.value! >= 0 ? "+" : ""}${outcome.value!.toFixed(2)}% from ${formatPrice(alert.referencePrice, quote.currency, asset.unit)} used as your reference price.`
         : alert.condition === "high_52w"
           ? ` A new 52-week high (previous high ${formatPrice(context.priorRange!.high, quote.currency, asset.unit)}).`
           : alert.condition === "low_52w"
@@ -269,7 +279,7 @@ export async function checkAlerts(
     const list = await events.foBanList().catch(() => null);
     const banned = new Set((list?.securities ?? []).map((s) => s.toUpperCase()));
     for (const alert of banAlerts) {
-      if (!list) {
+      if (!list || alert.assetType !== "stock" || !isNseAlertSymbol(alert.symbol)) {
         result.unpriced++;
         continue;
       }
