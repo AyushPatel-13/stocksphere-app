@@ -415,3 +415,45 @@ test("ordinary research does not display an unavailable preview appendix", async
   const r = (await runWorkflow({ type: "research", query: "TCS" }, "Research TCS", CTX, h.deps))!;
   assert.doesNotMatch(r.answer, /Financial quality — calculated by StockSphere/);
 });
+
+test("numeric evidence guard withholds fabricated P/E even if a real citation exists", async () => {
+  const h = harness({ reply: "P/E 999.99 [E3]. Price 2530 [E1]." });
+  const result = (await runWorkflow({ type: "research", query: "TCS" }, "Research TCS", CTX, h.deps))!;
+  assert.doesNotMatch(result.answer, /999\.99/);
+  assert.match(result.answer, /could not be matched/);
+  assert.match(result.answer, /P\/E: 17\.64/);
+  assert.ok(result.warnings.some(w => w.includes("Numeric evidence check withheld")));
+  assert.equal(h.seen.length, 1);
+});
+
+test("numeric evidence guard withholds right value with wrong citation in debate", async () => {
+  const h = harness({ reply: "P/E 17.64 [E1]." });
+  const result = (await runWorkflow({ type: "debate", query: "TCS" }, "Debate TCS", CTX, h.deps))!;
+  assert.match(result.answer, /could not be matched/);
+  assert.ok(result.warnings.some(w => w.includes("Numeric evidence check withheld")));
+});
+
+test("valid claim passes with signed matching figure and actual citation", async () => {
+  const h = harness({ reply: "Price ₹2530 [E1]. Price return -17.68% [E4]." });
+  const result = (await runWorkflow({ type: "research", query: "TCS" }, "Research TCS", CTX, h.deps))!;
+  assert.match(result.answer, /Price ₹2530 \[1\]/);
+  assert.match(result.answer, /Price return -17\.68% \[2\]/);
+  assert.ok(!result.warnings.some(w => w.includes("Numeric evidence check")));
+});
+
+test("missing or future trade timestamp is not replaced with transport time or called live", async () => {
+  for (const lastUpdated of [undefined, "2026-10-25T00:00:00Z"]) {
+    const h = harness({ tools: { get_price: () => ok({ price: 2530, currency: "INR", lastUpdated }) }, reply: "Price 2530 [E1]." });
+    const result = (await runWorkflow({ type: "research", query: "TCS" }, "Research TCS", CTX, h.deps))!;
+    assert.match(result.answer, /not confirmed live/);
+    assert.match(result.answer, /fetched 2026-10-24 06:00 UTC/);
+    assert.doesNotMatch(result.answer, /as of 2026-10-25/);
+  }
+});
+
+test("old quote is identified as historical even when the model omits the caveat", async () => {
+  const h = harness({ tools: { get_price: () => ok({ price: 2530, currency: "INR", lastUpdated: "2026-10-20T10:00:00Z" }) }, reply: "Price 2530 [E1]." });
+  const result = (await runWorkflow({ type: "research", query: "TCS" }, "Research TCS", CTX, h.deps))!;
+  assert.match(result.answer, /over 72 hours old; market closure may explain this, not confirmed live/);
+  assert.match(result.answer, /as of 2026-10-20 10:00 UTC/);
+});

@@ -50,3 +50,9 @@ test("the disclaimer is added before Sources when missing, with a note if the te
   assert.equal(complete, "Done.\n\n_This is general information, not investment advice._");
   assert.equal(ensureDisclaimer("x. This is general information, not investment advice.", "x"), "x. This is general information, not investment advice.");
 });
+
+test("invalid observation timestamp cannot relabel transport fetch time as as-of", () => {
+  const report = renderCitations("Price [E1].", [{ ...evidence[0], asOf: "invalid" }]);
+  assert.match(report.answer, /fetched 2026-10-24 06:00 UTC/);
+  assert.doesNotMatch(report.answer, /as of 2026-10-24/);
+});

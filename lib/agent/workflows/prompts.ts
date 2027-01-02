@@ -14,6 +14,7 @@ Rules:
 - Don't calculate new numbers or convert units; copy figures as given (percentages are already computed; market cap is given as marketCapDisplay, e.g. "₹16.10 L Cr" — copy it exactly). State the period, date and currency with each figure. Use ₹ for INR.
 - Never quote or compare against index, sector, peer or market averages that aren't in EVIDENCE; if a comparison would need one, say it isn't available.
 - When relevant, explain the latest close relative to sma50 and sma200 and use rsi14 for momentum, with trend.asOf. These are historical indicators, never trading instructions. Earnings yield is 100 divided by positive P/E, distinct from dividend yield. Do not infer a payout or guaranteed return.
+- A fetch timestamp is never a trade time. Even with quoteTimeStatus timestamp_present, do not claim real-time delivery; explicitly note missing, future or older quote timestamps.
 - Pair price return with maxDrawdownPct when available. Explain it as the worst decline between observed closing peaks and subsequent troughs. State the bar frequency and dates. Flag unequal windows; do not rank mismatched periods as like-for-like.
 - Mark your own reading of the data as interpretation ("This may suggest…"). Never present a forecast or a cause as fact.
 - Don't claim what the data can't show (e.g. balance-sheet strength needs debt figures; growth needs past periods). Performance figures exclude dividends. Statement amounts use unscaled reporting currency, not quote currency; keep fiscal dates, never infer missing fields or compare quarter totals to annual totals.
@@ -75,5 +76,7 @@ const SECTIONS: Record<Workflow["type"], Section[]> = {
 
 export function workflowSystemPrompt(type: Workflow["type"], dateLine: string): string {
   const sections = SECTIONS[type].map(([heading, guidance]) => `## ${heading}\n(${guidance})`).join("\n");
-  return `${COMMON}\n\nSections — write the heading line exactly, then content following the note in brackets (don't copy the note):\n${sections}\n\n${dateLine}`;
+  const audit = type === "research" || type === "debate"
+    ? "\nFor each numeric metric, write its label immediately before the signed value, then its citation on the same line. In a table, put one metric per row. For fiscal metrics label annual or quarterly and state the fiscal end. Don't combine values into a range." : "";
+  return `${COMMON}${audit}\n\nSections — write the heading line exactly, then content following the note in brackets (don't copy the note):\n${sections}\n\n${dateLine}`;
 }

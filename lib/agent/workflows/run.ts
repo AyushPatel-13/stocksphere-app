@@ -16,6 +16,8 @@ import { analysePortfolio, type HoldingInput, type PriceInput } from "./portfoli
 import { workflowSystemPrompt } from "./prompts";
 import { listingKey } from "@/lib/dashboard/personalization";
 import { evidenceDigest } from "./evidenceDigest";
+import { assessQuoteTime } from "./quoteTime";
+import { auditNumericClaims } from "./numericAudit";
 import { financialQualityAppendix } from "./qualityEvidence";
 import type { PaperCurrency, PaperPosition } from "@/lib/paper/ledger";
 
@@ -84,6 +86,8 @@ class Gatherer {
     return result;
   }
 
+  now() { return this.deps.now(); }
+
   add(item: Omit<Evidence, "id">) {
     this.evidence.push({ ...item, id: `E${this.evidence.length + 1}` });
   }
@@ -102,12 +106,18 @@ async function resolve(g: Gatherer, query: string): Promise<Resolved | null> {
 function addPrice(g: Gatherer, r: ToolResult<unknown>, label: string) {
   if (!r.ok || !r.data) return g.missing.push(`current price for ${label}`);
   const d = r.data as Record<string, unknown>;
+  const clock = assessQuoteTime(d.lastUpdated, g.now());
+  if (clock.status === "missing_or_invalid" || clock.status === "future") {
+    g.missing.push(`valid provider quote timestamp for ${label} (${clock.status === "future" ? "future timestamp rejected" : "missing or invalid"}; not confirmed live)`);
+  } else if (clock.status === "older_than_72_hours") {
+    g.missing.push(`recent quote timestamp for ${label} (last reported quote is over 72 hours old; market closure may explain this, not confirmed live)`);
+  }
   g.add({
     title: `Latest price, ${label}`,
     source: `${r.source}${str(d.source) ? ` (${d.source})` : ""}`,
     fetchedAt: r.fetchedAt,
-    asOf: str(d.lastUpdated),
-    data: { symbol: d.symbol, price: d.price, currency: d.currency, change: d.change, changePercent: d.changePercent, dayHigh: d.high, dayLow: d.low, previousClose: d.previousClose, volume: d.volume },
+    asOf: clock.asOf,
+    data: { symbol: d.symbol, quoteTimeStatus: clock.status, price: d.price, currency: d.currency, change: d.change, changePercent: d.changePercent, dayHigh: d.high, dayLow: d.low, previousClose: d.previousClose, volume: d.volume },
   });
 }
 
@@ -465,6 +475,14 @@ export async function runWorkflow(
     }
     if (report.cited.length === 0) {
       return respond(evidenceDigest(g.evidence, g.missing, "The generated note did not cite the retrieved evidence."), ["Uncited AI note withheld; showing the retrieved records instead."]);
+    }
+    if (workflow.type === "research" || workflow.type === "debate") {
+      const audit = auditNumericClaims(text, g.evidence);
+      if (audit.issues.length) {
+        return respond(evidenceDigest(g.evidence, g.missing, "The generated note contained financial figures that could not be matched to their cited metrics."), [
+          ...warnings, `Numeric evidence check withheld the AI note (${audit.issues.length} failed claim check(s)); showing the retrieved records instead.`,
+        ]);
+      }
     }
     if (g.missing.length) {
       report.answer = withNote(report.answer, `Evidence coverage — unavailable or not covered: ${g.missing.join("; ")}.`);
