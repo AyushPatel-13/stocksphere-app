@@ -226,3 +226,17 @@ export async function savePreferences(prefs: Preferences): Promise<void> {
   });
   if (error) throw error;
 }
+
+/** Owner-only evidence via existing RLS. No elevated server/client credentials. */
+export async function latestAlertEvent(alertId: string): Promise<import("./explanation").AlertEventEvidence | null> {
+  const { data, error } = await supabase.from("alert_events")
+    .select("price, value, currency, source, quote_time, fired_at")
+    .eq("alert_id", alertId).order("fired_at", { ascending: false }).order("id", { ascending: false }).limit(1).maybeSingle();
+  if (error) {
+    if (isMissingTable(error)) return null;
+    throw error;
+  }
+  if (!data) return null;
+  return { price: data.price == null ? null : Number(data.price), value: data.value == null ? null : Number(data.value), currency: data.currency,
+    source: data.source, quoteTime: data.quote_time, firedAt: data.fired_at };
+}
