@@ -92,6 +92,23 @@ try {
       }));
       assert.ok(dimensions.document <= dimensions.viewport + 1, "Unexpected horizontal page overflow: " + JSON.stringify(dimensions));
       console.log("PASS research, menu and search at " + width + "px");
+      if (!baselineOnly) {
+        await page.getByRole("link", { name: /Multibagger Discovery/ }).click();
+        await page.getByRole("heading", { name: "Multibagger Discovery" }).waitFor();
+        await page.getByText("Showing 6 of 6 fictional examples").waitFor();
+        await page.getByRole("button", { name: "Cash-focused" }).click();
+        await page.getByRole("combobox", { name: "Filter results" }).selectOption("meets");
+        await page.getByRole("heading", { name: /Example F/ }).waitFor();
+        await page.getByRole("button", { name: "Baseline exercise" }).click();
+        await page.getByRole("heading", { name: /Example A/ }).waitFor();
+        await page.getByText("Showing 1 of 6 fictional examples").waitFor();
+        const discoveryDimensions = await page.evaluate(() => ({
+          viewport: document.documentElement.clientWidth,
+          document: document.documentElement.scrollWidth,
+        }));
+        assert.ok(discoveryDimensions.document <= discoveryDimensions.viewport + 1, "Discovery page overflow");
+        console.log("PASS synthetic discovery controls at " + width + "px");
+      }
     } catch (error) {
       console.error("Viewport " + width + "px failed; URL: " + page.url());
       console.error((await page.locator("body").innerText()).slice(0, 3000));
