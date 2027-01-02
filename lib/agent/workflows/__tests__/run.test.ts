@@ -393,3 +393,25 @@ test("empty or inaccessible watchlist never uses the model or quote providers", 
     assert.equal(h.seen.length, 0);
   }
 });
+
+test("preview financial quality appendix is deterministic even if the model omits the diagnostics", async () => {
+  const h = harness({ tools: { get_statements: () => ok({
+    reportingCurrency: "INR", annual: { fiscalEnd: "2026-03-31", revenue: 100 },
+    financialQuality: { fiscalEnd: "2026-03-31", reportingCurrency: "INR", growthFrom: "2023-03-31",
+      growthYears: 3, revenueCagrPct: 12, netIncomeCagrPct: null, operatingMarginPct: 20,
+      freeCashFlowMarginPct: 10, operatingCashToNetIncomePct: 120, reportedDebtLessCash: 0, staleAnnual: false },
+  }, "Synthetic financial statements") } });
+  const r = (await runWorkflow({ type: "research", query: "TCS" }, "Research TCS", CTX, h.deps))!;
+  assert.match(r.answer, /Financial quality — calculated by StockSphere/);
+  assert.match(r.answer, /Operating cash flow \/ positive net income: 120%/);
+  assert.match(r.answer, /Reported debt minus cash equivalents \(unscaled INR\): 0/);
+  assert.equal(h.calls.filter(c => c.name === "get_statements").length, 1);
+  assert.equal(h.seen.length, 1);
+  assert.match(String(h.seen[0].messages[1].content), /"financialQuality"/);
+});
+
+test("ordinary research does not display an unavailable preview appendix", async () => {
+  const h = harness();
+  const r = (await runWorkflow({ type: "research", query: "TCS" }, "Research TCS", CTX, h.deps))!;
+  assert.doesNotMatch(r.answer, /Financial quality — calculated by StockSphere/);
+});

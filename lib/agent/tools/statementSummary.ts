@@ -1,3 +1,4 @@
+import { calculateFinancialQuality } from "./financialQuality";
 import type { Statements, StatementPeriod } from "../../apis/yahooStatements";
 
 /** Compact fiscal evidence for AI. Amounts are in the reporting currency, not trading currency. */
@@ -35,7 +36,7 @@ function periods(rows: StatementPeriod[]) {
     .slice().sort((a, b) => a.asOf.localeCompare(b.asOf));
 }
 
-export function summariseStatements(statements: Statements | null) {
+export function summariseStatements(statements: Statements | null, qualityNow?: number) {
   // The adapter returns null currency when reported currencies conflict or are unknown.
   if (!statements?.currency || !/^[A-Z]{3}$/.test(statements.currency)) return null;
   const annual = periods(statements.annual);
@@ -49,7 +50,9 @@ export function summariseStatements(statements: Statements | null) {
     const result = round(netIncome / revenue * 100);
     return finite(result) ? result : null;
   };
+  const quality = qualityNow === undefined ? null : calculateFinancialQuality(statements, qualityNow);
   return {
+    ...(quality ? { financialQuality: quality } : {}),
     reportingCurrency: statements.currency,
     unit: "unscaled reported currency units",
     annual: latest ? { ...reported(latest), netMarginPct: margin(latest), yearOverYear: yearOverYear(latest, annual.at(-2)) } : null,

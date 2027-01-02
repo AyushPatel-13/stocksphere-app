@@ -16,6 +16,7 @@ import { analysePortfolio, type HoldingInput, type PriceInput } from "./portfoli
 import { workflowSystemPrompt } from "./prompts";
 import { listingKey } from "@/lib/dashboard/personalization";
 import { evidenceDigest } from "./evidenceDigest";
+import { financialQualityAppendix } from "./qualityEvidence";
 import type { PaperCurrency, PaperPosition } from "@/lib/paper/ledger";
 
 /** The member's paper-trading account: virtual cash and positions rebuilt from their own trades. */
@@ -467,6 +468,10 @@ export async function runWorkflow(
     }
     if (g.missing.length) {
       report.answer = withNote(report.answer, `Evidence coverage — unavailable or not covered: ${g.missing.join("; ")}.`);
+    }
+    if (workflow.type === "research" || workflow.type === "debate") {
+      const appendix = financialQualityAppendix(g.evidence);
+      if (appendix) report.answer = withNote(report.answer, appendix);
     }
     return respond(report.answer, warnings);
   } catch (error) {

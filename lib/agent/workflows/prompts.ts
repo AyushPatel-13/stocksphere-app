@@ -17,6 +17,7 @@ Rules:
 - Pair price return with maxDrawdownPct when available. Explain it as the worst decline between observed closing peaks and subsequent troughs. State the bar frequency and dates. Flag unequal windows; do not rank mismatched periods as like-for-like.
 - Mark your own reading of the data as interpretation ("This may suggest…"). Never present a forecast or a cause as fact.
 - Don't claim what the data can't show (e.g. balance-sheet strength needs debt figures; growth needs past periods). Performance figures exclude dividends. Statement amounts use unscaled reporting currency, not quote currency; keep fiscal dates, never infer missing fields or compare quarter totals to annual totals.
+- If financialQuality is present, interpret only the computed annual diagnostics and their fiscal window. Unavailable means unknown, not zero; older fiscal data is historical. Cash flow and debt metrics are not universally comparable (especially financial businesses). No quality score or prediction.
 - No buy/sell/hold advice, targets or predictions.
 - Under 300 words, short bullets. Use exactly the section headings listed below (just the words after ##), each followed by its content. End with: This is general information, not investment advice.`;
 
